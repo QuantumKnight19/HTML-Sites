@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Cubing Timer</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Font -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f7ff',
+                            100: '#e0effe',
+                            400: '#38bdf8',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            900: '#0f172a',
+                            950: '#0b0f19',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: radial-gradient(circle at 50% 20%, #1e293b 0%, #0f172a 60%, #090d16 100%);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Timer display states */
+        .timer-normal {
+            color: #f8fafc;
+            text-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+        }
+        .timer-holding {
+            color: #ef4444 !important; /* Red */
+            text-shadow: 0 0 25px rgba(239, 68, 68, 0.4);
+            transform: scale(0.98);
+        }
+        .timer-ready {
+            color: #22c55e !important; /* Green */
+            text-shadow: 0 0 30px rgba(34, 197, 94, 0.5);
+            transform: scale(1.02);
+        }
+        .scramble-holding {
+            color: #fca5a5 !important;
+        }
+        .scramble-ready {
+            color: #86efac !important;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="text-slate-200 min-h-screen flex flex-col justify-between overflow-x-hidden font-sans antialiased">
+
+    <!-- Top Navigation / Header -->
+    <header class="w-full px-6 py-4 flex justify-between items-center backdrop-blur-md bg-slate-900/40 border-b border-slate-800/60 z-10">
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl text-cyan-400">
+                <i data-lucide="timer" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h1 class="font-extrabold text-lg tracking-tight text-white flex items-center gap-2">
+                    CUBING<span class="text-cyan-400 font-normal">TIMER</span>
+                </h1>
+                <p class="text-xs text-slate-400">Precision Speedcubing</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button id="new-scramble-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/60 text-xs font-semibold transition-all">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                <span>New Scramble</span>
+            </button>
+            <button id="clear-session-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-xs font-semibold transition-all">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Clear Data</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col justify-between gap-6">
+
+        <!-- Scramble Display Area -->
+        <div class="w-full flex justify-center mt-2">
+            <div class="bg-slate-900/60 border border-slate-800/80 backdrop-blur-xl rounded-2xl p-4 md:p-6 text-center max-w-3xl w-full shadow-2xl transition-all duration-200">
+                <span class="text-xs uppercase tracking-widest text-cyan-400/80 font-bold mb-2 block">3x3x3 WCA Scramble</span>
+                <div id="scramble" class="font-mono text-lg md:text-2xl font-semibold tracking-wider text-slate-100 transition-colors duration-200 leading-relaxed">
+                    Generating scramble...
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Timer Display (Centered) -->
+        <div class="flex-1 flex flex-col justify-center items-center my-4 md:my-8">
+            <div id="timer-wrapper" class="text-center cursor-pointer select-none">
+                <div id="timer" class="font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-normal">
+                    0.00
+                </div>
+                <div id="timer-hint" class="mt-4 text-xs md:text-sm font-medium text-slate-400/80 tracking-wide">
+                    Hold <kbd class="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300 font-mono text-xs">SPACEBAR</kbd> or touch to start
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Cards Layout Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 w-full">
+
+            <!-- Stats Card -->
+            <div class="bg-slate-900/60 border border-slate-800/80 backdrop-blur-xl rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-4">
+                    <h3 class="text-sm font-bold text-slate-300 tracking-wide uppercase flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-4 h-4 text-cyan-400"></i>
+                        Statistics
+                    </h3>
+                    <span id="total-solves-badge" class="text-xs bg-cyan-500/10 text-cyan-400 px-2.5 py-0.5 rounded-full font-semibold border border-cyan-500/20">0 solves</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 text-sm">
+                    <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">Best Time</div>
+                        <div id="best-time" class="text-lg font-bold font-mono text-emerald-400 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">Worst Time</div>
+                        <div id="worst-time" class="text-lg font-bold font-mono text-rose-400 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">Current Ao5</div>
+                        <div id="ao5-time" class="text-lg font-bold font-mono text-cyan-400 mt-0.5">--</div>
+                    </div>
+                    <div class="bg-slate-800/40 border border-slate-800 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">Current Ao12</div>
+                        <div id="ao12-time" class="text-lg font-bold font-mono text-cyan-400 mt-0.5">--</div>
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-3 border-t border-slate-800/60 flex justify-between items-center text-xs text-slate-400">
+                    <span>Session Average:</span>
+                    <span id="avg-time" class="font-bold font-mono text-slate-200 text-sm">--</span>
+                </div>
+            </div>
+
+            <!-- Graph Visualizer Card -->
+            <div class="bg-slate-900/60 border border-slate-800/80 backdrop-blur-xl rounded-2xl p-5 shadow-xl flex flex-col justify-between">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-2">
+                    <h3 class="text-sm font-bold text-slate-300 tracking-wide uppercase flex items-center gap-2">
+                        <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400"></i>
+                        Progress Graph
+                    </h3>
+                </div>
+                <div class="w-full h-40 relative flex items-center justify-center">
+                    <canvas id="timeChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Solve History Card -->
+            <div class="bg-slate-900/60 border border-slate-800/80 backdrop-blur-xl rounded-2xl p-5 shadow-xl flex flex-col">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-3">
+                    <h3 class="text-sm font-bold text-slate-300 tracking-wide uppercase flex items-center gap-2">
+                        <i data-lucide="history" class="w-4 h-4 text-cyan-400"></i>
+                        Solve History
+                    </h3>
+                    <span class="text-xs text-slate-500">Recent solves</span>
+                </div>
+                <div class="flex-1 overflow-y-auto max-h-40 pr-1">
+                    <ul id="previous-times-list" class="space-y-1.5 text-xs">
+                        <li class="text-slate-500 text-center py-6 italic">No solves recorded yet. Press space to begin!</li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full py-3 text-center text-xs text-slate-500 border-t border-slate-800/40 bg-slate-950/40">
+        Designed for the elite • ©10.2926TH YFS
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // --- 1. State Variables ---
+        let startTime = 0;
+        let timerInterval = null;
+        let holdTimeout = null;
+        let isTiming = false;
+        let isHolding = false;
+        let isReady = false;
+        let previousTimes = [];
+        let lineChart = null;
+
+        // --- 2. DOM Elements ---
+        const timerDisplay = document.getElementById("timer");
+        const timerHint = document.getElementById("timer-hint");
+        const timerWrapper = document.getElementById("timer-wrapper");
+        const scrambleDisplay = document.getElementById("scramble");
+        const newScrambleBtn = document.getElementById("new-scramble-btn");
+        const clearSessionBtn = document.getElementById("clear-session-btn");
+        const previousTimesList = document.getElementById("previous-times-list");
+
+        // Stats Elements
+        const bestTimeEl = document.getElementById("best-time");
+        const worstTimeEl = document.getElementById("worst-time");
+        const avgTimeEl = document.getElementById("avg-time");
+        const ao5TimeEl = document.getElementById("ao5-time");
+        const ao12TimeEl = document.getElementById("ao12-time");
+        const totalSolvesBadge = document.getElementById("total-solves-badge");
+
+        // --- 3. WCA 3x3 Scramble Generator ---
+        function generateScramble() {
+            const moves = ["U", "D", "L", "R", "F", "B"];
+            const modifiers = ["", "'", "2"];
+            let scramble = [];
+            let lastFace = "";
+            let secondLastFace = "";
+
+            const opposites = { R: "L", L: "R", U: "D", D: "U", F: "B", B: "F" };
+
+            for (let i = 0; i < 20; i++) {
+                let move;
+                do {
+                    move = moves[Math.floor(Math.random() * moves.length)];
+                } while (
+                    move === lastFace || 
+                    (move === secondLastFace && opposites[move] === lastFace)
+                );
+
+                const modifier = modifiers[Math.floor(Math.random() * modifiers.length)];
+                scramble.push(move + modifier);
+                secondLastFace = lastFace;
+                lastFace = move;
+            }
+
+            return scramble.join(" ");
+        }
+
+        function refreshScramble() {
+            scrambleDisplay.textContent = generateScramble();
+        }
+
+        // --- 4. Timer Format Utility ---
+        function formatTime(milliseconds) {
+            const totalSeconds = milliseconds / 1000;
+            if (totalSeconds < 60) {
+                return totalSeconds.toFixed(2);
+            }
+            const minutes = Math.floor(totalSeconds / 60);
+            const remainderSeconds = (totalSeconds % 60).toFixed(2);
+            const paddedSeconds = remainderSeconds < 10 ? '0' + remainderSeconds : remainderSeconds;
+            return `${minutes}:${paddedSeconds}`;
+        }
+
+        // --- 5. Hold-to-Start & Spacebar Logic ---
+        function handleKeyDown(e) {
+            // Prevent spacebar scrolling
+            if (e.code === "Space") {
+                e.preventDefault();
+            }
+
+            // Ignore repeated keydown events when held
+            if (e.repeat) return;
+
+            if (e.code === "Space") {
+                if (isTiming) {
+                    // STOP TIMER INSTANTLY
+                    stopTimer();
+                } else if (!isHolding) {
+                    // START HOLDING (RED STATE)
+                    isHolding = true;
+                    isReady = false;
+                    
+                    timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-holding";
+                    scrambleDisplay.classList.add("scramble-holding");
+                    timerDisplay.textContent = "0.00";
+
+                    // Start 0.5s timer for READY state (GREEN)
+                    holdTimeout = setTimeout(() => {
+                        if (isHolding) {
+                            isReady = true;
+                            timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-ready";
+                            scrambleDisplay.classList.remove("scramble-holding");
+                            scrambleDisplay.classList.add("scramble-ready");
+                        }
+                    }, 500); // 0.5 Seconds delay like csTimer
+                }
+            }
+        }
+
+        function handleKeyUp(e) {
+            if (e.code === "Space") {
+                e.preventDefault();
+
+                if (isHolding) {
+                    clearTimeout(holdTimeout);
+                    isHolding = false;
+
+                    if (isReady) {
+                        // START TIMING!
+                        startTimer();
+                    } else {
+                        // ABORTED HOLD (< 0.5s)
+                        resetTimerUI();
+                    }
+                }
+            }
+        }
+
+        function startTimer() {
+            isTiming = true;
+            isReady = false;
+            startTime = Date.now();
+            
+            // Visual Updates
+            timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-normal";
+            scrambleDisplay.classList.remove("scramble-ready", "scramble-holding");
+            timerHint.textContent = "Press SPACEBAR to stop timer";
+
+            // Live Update Interval
+            timerInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                timerDisplay.textContent = formatTime(elapsed);
+            }, 10);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+            const finalTimeMs = Date.now() - startTime;
+            const finalTimeSec = parseFloat((finalTimeMs / 1000).toFixed(2));
+            
+            isTiming = false;
+            timerDisplay.textContent = formatTime(finalTimeMs);
+
+            // Save solve
+            previousTimes.push(finalTimeSec);
+            
+            // Update UI & Stats
+            updateAllStats();
+            refreshScramble();
+            resetTimerUI();
+        }
+
+        function resetTimerUI() {
+            timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-normal";
+            scrambleDisplay.classList.remove("scramble-ready", "scramble-holding");
+            timerHint.innerHTML = `Hold <kbd class="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300 font-mono text-xs">SPACEBAR</kbd> or touch to start`;
+        }
+
+        // --- 6. Touch Support for Mobile Devices ---
+        function setupTouchEvents() {
+            let touchHoldTimeout;
+
+            timerWrapper.addEventListener("touchstart", (e) => {
+                e.preventDefault();
+                if (isTiming) {
+                    stopTimer();
+                } else if (!isHolding) {
+                    isHolding = true;
+                    isReady = false;
+                    timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-holding";
+                    scrambleDisplay.classList.add("scramble-holding");
+                    timerDisplay.textContent = "0.00";
+
+                    touchHoldTimeout = setTimeout(() => {
+                        if (isHolding) {
+                            isReady = true;
+                            timerDisplay.className = "font-mono text-7xl md:text-9xl font-extrabold tracking-tight transition-all duration-150 timer-ready";
+                            scrambleDisplay.classList.remove("scramble-holding");
+                            scrambleDisplay.classList.add("scramble-ready");
+                        }
+                    }, 500);
+                }
+            }, { passive: false });
+
+            timerWrapper.addEventListener("touchend", (e) => {
+                e.preventDefault();
+                if (isHolding) {
+                    clearTimeout(touchHoldTimeout);
+                    isHolding = false;
+                    if (isReady) {
+                        startTimer();
+                    } else {
+                        resetTimerUI();
+                    }
+                }
+            }, { passive: false });
+        }
+
+        // --- 7. Statistics Calculators (Ao5 / Ao12 / Best / Worst) ---
+        function calculateAverage(timesArr) {
+            if (timesArr.length === 0) return "--";
+            const sum = timesArr.reduce((a, b) => a + b, 0);
+            return (sum / timesArr.length).toFixed(2) + "s";
+        }
+
+        function calculateTrimmedAverage(timesArr, size) {
+            if (timesArr.length < size) return "--";
+            const recent = timesArr.slice(-size);
+            const sorted = [...recent].sort((a, b) => a - b);
+            // Trim fastest and slowest solve
+            const trimmed = sorted.slice(1, -1);
+            const sum = trimmed.reduce((a, b) => a + b, 0);
+            return (sum / trimmed.length).toFixed(2) + "s";
+        }
+
+        function updateAllStats() {
+            totalSolvesBadge.textContent = `${previousTimes.length} solve${previousTimes.length === 1 ? '' : 's'}`;
+
+            if (previousTimes.length === 0) {
+                bestTimeEl.textContent = "--";
+                worstTimeEl.textContent = "--";
+                avgTimeEl.textContent = "--";
+                ao5TimeEl.textContent = "--";
+                ao12TimeEl.textContent = "--";
+                previousTimesList.innerHTML = `<li class="text-slate-500 text-center py-6 italic">No solves recorded yet. Press space to begin!</li>`;
+                updateChart();
+                return;
+            }
+
+            // Best / Worst / Average
+            const best = Math.min(...previousTimes).toFixed(2);
+            const worst = Math.max(...previousTimes).toFixed(2);
+            const avg = calculateAverage(previousTimes);
+
+            bestTimeEl.textContent = best + "s";
+            worstTimeEl.textContent = worst + "s";
+            avgTimeEl.textContent = avg;
+
+            // Averages of 5 and 12
+            ao5TimeEl.textContent = calculateTrimmedAverage(previousTimes, 5);
+            ao12TimeEl.textContent = calculateTrimmedAverage(previousTimes, 12);
+
+            // Update solve list
+            renderSolveHistory();
+
+            // Update chart
+            updateChart();
+        }
+
+        function deleteSolve(index) {
+            previousTimes.splice(index, 1);
+            updateAllStats();
+        }
+
+        function renderSolveHistory() {
+            previousTimesList.innerHTML = "";
+            
+            // Render in reverse chronological order
+            previousTimes.slice().reverse().forEach((time, index) => {
+                const actualIndex = previousTimes.length - 1 - index;
+                const li = document.createElement("li");
+                li.className = "flex justify-between items-center bg-slate-800/40 hover:bg-slate-800/80 border border-slate-800/80 px-3 py-1.5 rounded-lg transition-all group";
+                
+                li.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono text-slate-500 text-[10px]">#${actualIndex + 1}</span>
+                        <span class="font-mono font-bold text-slate-200 text-sm">${time.toFixed(2)}s</span>
+                    </div>
+                    <button onclick="deleteSolve(${actualIndex})" class="text-slate-500 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity p-1">
+                        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                `;
+                previousTimesList.appendChild(li);
+            });
+            lucide.createIcons();
+        }
+
+        // --- 8. Chart.js Visualization ---
+        function initChart() {
+            const ctx = document.getElementById("timeChart").getContext("2d");
+            
+            // Gradient fill
+            const gradient = ctx.createLinearGradient(0, 0, 0, 160);
+            gradient.addColorStop(0, "rgba(56, 189, 248, 0.35)");
+            gradient.addColorStop(1, "rgba(56, 189, 248, 0.0)");
+
+            lineChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: "Solve Time (s)",
+                        data: [],
+                        borderColor: "#38bdf8",
+                        borderWidth: 2,
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.3,
+                        pointBackgroundColor: "#38bdf8",
+                        pointRadius: 3,
+                        pointHoverRadius: 5
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => ` Time: ${context.parsed.y}s`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            display: false
+                        },
+                        y: {
+                            grid: {
+                                color: "rgba(51, 65, 85, 0.3)",
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: "#94a3b8",
+                                font: { size: 10 }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateChart() {
+            if (!lineChart) return;
+            lineChart.data.labels = previousTimes.map((_, i) => `#${i + 1}`);
+            lineChart.data.datasets[0].data = previousTimes;
+            lineChart.update();
+        }
+
+        // --- 9. Event Listeners & Initialization ---
+        window.addEventListener("keydown", handleKeyDown);
+        window.addEventListener("keyup", handleKeyUp);
+
+        newScrambleBtn.addEventListener("click", refreshScramble);
+
+        clearSessionBtn.addEventListener("click", () => {
+            if (previousTimes.length === 0) return;
+            if (confirm("Are you sure you want to clear all solve history?")) {
+                previousTimes = [];
+                updateAllStats();
+            }
+        });
+
+        // Initialize App
+        window.onload = () => {
+            refreshScramble();
+            initChart();
+            setupTouchEvents();
+            lucide.createIcons();
+        };
+    </script>
+</body>
+</html>

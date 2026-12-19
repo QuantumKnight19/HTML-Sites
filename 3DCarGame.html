@@ -1,0 +1,2494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Drive City 3D</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #87c9ef;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+canvas {
+    display: block;
+}
+
+
+/* =========================================================
+   HUD
+========================================================= */
+
+#hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+}
+
+
+/* Controls */
+
+#controls {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+
+    padding: 10px 18px;
+
+    color: white;
+    background: rgba(0,0,0,.38);
+
+    border-radius: 30px;
+
+    font-size: 13px;
+
+    backdrop-filter: blur(5px);
+
+    white-space: nowrap;
+}
+
+
+/* Speed */
+
+#speedPanel {
+    position: absolute;
+    bottom: 24px;
+    left: 24px;
+
+    width: 185px;
+
+    padding: 15px 18px;
+
+    color: white;
+
+    background: rgba(15,18,20,.78);
+
+    border-radius: 15px;
+
+    border: 1px solid rgba(255,255,255,.2);
+
+    box-shadow:
+        0 8px 30px rgba(0,0,0,.3);
+}
+
+#speed {
+    font-size: 48px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+#kmh {
+    margin-top: 5px;
+    color: #c5c9cc;
+    font-size: 12px;
+}
+
+
+/* Nitro */
+
+#nitroPanel {
+    position: absolute;
+
+    bottom: 24px;
+    right: 24px;
+
+    width: 260px;
+
+    padding: 15px;
+
+    color: white;
+
+    background: rgba(15,18,20,.78);
+
+    border-radius: 15px;
+
+    border: 1px solid rgba(255,255,255,.2);
+}
+
+#nitroTitle {
+    font-size: 13px;
+    font-weight: bold;
+
+    margin-bottom: 8px;
+}
+
+#nitroTrack {
+    width: 100%;
+    height: 17px;
+
+    overflow: hidden;
+
+    background: #25282b;
+
+    border-radius: 20px;
+}
+
+#nitroBar {
+    width: 100%;
+    height: 100%;
+
+    background:
+        linear-gradient(
+            90deg,
+            #087cff,
+            #55c9ff,
+            white
+        );
+}
+
+
+/* Nitro text */
+
+#boostText {
+    position: absolute;
+
+    top: 78px;
+    left: 50%;
+
+    transform: translateX(-50%);
+
+    color: white;
+
+    font-size: 21px;
+    font-weight: bold;
+
+    opacity: 0;
+
+    text-shadow:
+        0 2px 8px rgba(0,0,0,.8);
+}
+
+
+/* Hit flash */
+
+#hitFlash {
+    position: fixed;
+    inset: 0;
+
+    pointer-events: none;
+
+    z-index: 15;
+
+    background: rgba(255,60,40,.55);
+
+    opacity: 0;
+}
+
+
+/* =========================================================
+   START SCREEN
+========================================================= */
+
+#startScreen {
+    position: fixed;
+    inset: 0;
+
+    z-index: 100;
+
+    display: flex;
+
+    justify-content: center;
+    align-items: center;
+
+    background:
+        linear-gradient(
+            rgba(30,70,100,.2),
+            rgba(0,0,0,.7)
+        );
+}
+
+#startBox {
+    width: min(620px, 90vw);
+
+    padding: 48px;
+
+    color: white;
+
+    text-align: center;
+
+    background: rgba(18,22,25,.94);
+
+    border-radius: 25px;
+
+    box-shadow:
+        0 30px 100px rgba(0,0,0,.55);
+}
+
+#startBox h1 {
+    font-size: clamp(48px, 9vw, 82px);
+
+    letter-spacing: 3px;
+
+    margin-bottom: 12px;
+}
+
+#startBox p {
+    color: #c6cbd0;
+
+    line-height: 1.7;
+
+    margin-bottom: 30px;
+}
+
+#startButton {
+    padding: 17px 42px;
+
+    border: none;
+
+    border-radius: 50px;
+
+    background: white;
+
+    color: #111;
+
+    font-size: 18px;
+
+    font-weight: bold;
+
+    cursor: pointer;
+}
+
+#startButton:hover {
+    transform: scale(1.05);
+}
+
+
+/* Pause */
+
+#pause {
+    position: fixed;
+    inset: 0;
+
+    z-index: 90;
+
+    display: none;
+
+    align-items: center;
+    justify-content: center;
+
+    background: rgba(0,0,0,.4);
+
+    color: white;
+
+    font-size: 60px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+
+    <div id="controls">
+        W / ↑ Accelerate &nbsp; • &nbsp;
+        S / ↓ Brake &nbsp; • &nbsp;
+        A / D Steer &nbsp; • &nbsp;
+        SPACE Nitro &nbsp; • &nbsp;
+        ESC Pause
+    </div>
+
+    <div id="boostText">
+        ⚡ NITRO
+    </div>
+
+    <div id="speedPanel">
+        <div id="speed">0</div>
+        <div id="kmh">KM/H</div>
+    </div>
+
+    <div id="nitroPanel">
+        <div id="nitroTitle">
+            NITRO BOOST
+        </div>
+
+        <div id="nitroTrack">
+            <div id="nitroBar"></div>
+        </div>
+    </div>
+
+</div>
+
+
+<div id="hitFlash"></div>
+
+
+<div id="pause">
+    PAUSED
+</div>
+
+
+<div id="startScreen">
+
+    <div id="startBox">
+
+        <h1>DRIVE CITY</h1>
+
+        <p>
+            Get behind the wheel and drive through
+            a proper 3D city. Dodge traffic, hit the
+            throttle and unleash the nitro.
+        </p>
+
+        <button id="startButton">
+            START DRIVING
+        </button>
+
+    </div>
+
+</div>
+
+
+<!-- =======================================================
+     THREE.JS
+======================================================= -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+
+<script>
+
+/* =========================================================
+   SCENE
+========================================================= */
+
+const scene =
+    new THREE.Scene();
+
+
+/*
+    Bright daytime sky.
+*/
+
+scene.background =
+    new THREE.Color(
+        0x82c8ed
+    );
+
+
+/*
+    Distant haze.
+*/
+
+scene.fog =
+    new THREE.Fog(
+        0x82c8ed,
+        250,
+        1100
+    );
+
+
+/* =========================================================
+   CAMERA
+========================================================= */
+
+const camera =
+    new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth /
+        window.innerHeight,
+        0.05,
+        1600
+    );
+
+
+/*
+    THIS is the driver's head position.
+
+    The camera is NOT tilted while steering.
+*/
+
+camera.position.set(
+    0,
+    1.55,
+    0
+);
+
+camera.rotation.order =
+    "YXZ";
+
+
+/* =========================================================
+   RENDERER
+========================================================= */
+
+const renderer =
+    new THREE.WebGLRenderer({
+        antialias: true
+    });
+
+renderer.setSize(
+    window.innerWidth,
+    window.innerHeight
+);
+
+renderer.setPixelRatio(
+    Math.min(
+        window.devicePixelRatio,
+        2
+    )
+);
+
+renderer.shadowMap.enabled = true;
+
+renderer.shadowMap.type =
+    THREE.PCFSoftShadowMap;
+
+renderer.outputEncoding =
+    THREE.sRGBEncoding;
+
+document.body.appendChild(
+    renderer.domElement
+);
+
+
+/* =========================================================
+   LIGHTING
+========================================================= */
+
+
+/*
+    Sun
+*/
+
+const sun =
+    new THREE.DirectionalLight(
+        0xffffff,
+        2.2
+    );
+
+sun.position.set(
+    -200,
+    300,
+    100
+);
+
+sun.castShadow = true;
+
+sun.shadow.mapSize.width =
+    2048;
+
+sun.shadow.mapSize.height =
+    2048;
+
+sun.shadow.camera.left =
+    -500;
+
+sun.shadow.camera.right =
+    500;
+
+sun.shadow.camera.top =
+    500;
+
+sun.shadow.camera.bottom =
+    -500;
+
+scene.add(
+    sun
+);
+
+
+/*
+    Natural sky lighting.
+*/
+
+const hemi =
+    new THREE.HemisphereLight(
+        0xd5efff,
+        0x55704b,
+        1.25
+    );
+
+scene.add(
+    hemi
+);
+
+
+/* =========================================================
+   MATERIALS
+========================================================= */
+
+const groundMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x4f8a3b,
+        roughness: 1
+    });
+
+
+const roadMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x303235,
+        roughness: .95
+    });
+
+
+const sidewalkMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x969693,
+        roughness: 1
+    });
+
+
+const whiteMaterial =
+    new THREE.MeshBasicMaterial({
+        color: 0xffffff
+    });
+
+
+const yellowMaterial =
+    new THREE.MeshBasicMaterial({
+        color: 0xffcf35
+    });
+
+
+/* =========================================================
+   WORLD
+========================================================= */
+
+const world =
+    new THREE.Group();
+
+scene.add(
+    world
+);
+
+
+/*
+    HUGE GROUND.
+
+    This is deliberately enormous so there
+    is no blue void underneath the city.
+*/
+
+const ground =
+    new THREE.Mesh(
+        new THREE.PlaneGeometry(
+            4000,
+            4000
+        ),
+        groundMaterial
+    );
+
+ground.rotation.x =
+    -Math.PI / 2;
+
+ground.position.y =
+    -0.08;
+
+ground.receiveShadow = true;
+
+world.add(
+    ground
+);
+
+
+/* =========================================================
+   ROAD
+========================================================= */
+
+const ROAD_WIDTH = 18;
+
+const BLOCK = 100;
+
+const ROAD_LENGTH = 4000;
+
+
+/*
+    Main road.
+
+    We are driving along Z.
+*/
+
+const road =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            ROAD_WIDTH,
+            .12,
+            ROAD_LENGTH
+        ),
+        roadMaterial
+    );
+
+road.position.set(
+    0,
+    0,
+    -1800
+);
+
+road.receiveShadow = true;
+
+world.add(
+    road
+);
+
+
+/*
+    Sidewalks.
+*/
+
+function makeBox(
+    geometry,
+    material,
+    x,
+    y,
+    z
+){
+
+    const mesh =
+        new THREE.Mesh(
+            geometry,
+            material
+        );
+
+    mesh.position.set(
+        x,
+        y,
+        z
+    );
+
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    world.add(mesh);
+
+    return mesh;
+}
+
+
+makeBox(
+    new THREE.BoxGeometry(
+        3,
+        .2,
+        ROAD_LENGTH
+    ),
+    sidewalkMaterial,
+    -11,
+    .08,
+    -1800
+);
+
+
+makeBox(
+    new THREE.BoxGeometry(
+        3,
+        .2,
+        ROAD_LENGTH
+    ),
+    sidewalkMaterial,
+    11,
+    .08,
+    -1800
+);
+
+
+/* =========================================================
+   ROAD MARKINGS
+========================================================= */
+
+
+/*
+    Center yellow line.
+*/
+
+for (
+    let z = 0;
+    z > -4000;
+    z -= 12
+){
+
+    makeBox(
+        new THREE.BoxGeometry(
+            .15,
+            .025,
+            6
+        ),
+        yellowMaterial,
+        0,
+        .075,
+        z
+    );
+}
+
+
+/*
+    White lane separators.
+*/
+
+for (
+    let z = 0;
+    z > -4000;
+    z -= 9
+){
+
+    makeBox(
+        new THREE.BoxGeometry(
+            .08,
+            .025,
+            4
+        ),
+        whiteMaterial,
+        -4.5,
+        .08,
+        z
+    );
+
+    makeBox(
+        new THREE.BoxGeometry(
+            .08,
+            .025,
+            4
+        ),
+        whiteMaterial,
+        4.5,
+        .08,
+        z
+    );
+}
+
+
+/* =========================================================
+   CROSS STREETS
+========================================================= */
+
+for (
+    let z = -100;
+    z > -4000;
+    z -= BLOCK
+){
+
+    const crossRoad =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                1000,
+                .13,
+                ROAD_WIDTH
+            ),
+            roadMaterial
+        );
+
+    crossRoad.position.set(
+        0,
+        .01,
+        z
+    );
+
+    crossRoad.receiveShadow = true;
+
+    world.add(
+        crossRoad
+    );
+
+
+    /*
+        Crosswalk stripes.
+    */
+
+    for (
+        let i = -5;
+        i <= 5;
+        i++
+    ){
+
+        const stripe =
+            new THREE.Mesh(
+                new THREE.BoxGeometry(
+                    1.3,
+                    .03,
+                    5
+                ),
+                whiteMaterial
+            );
+
+        stripe.position.set(
+            i * 1.8,
+            .09,
+            z - 11
+        );
+
+        world.add(
+            stripe
+        );
+    }
+}
+
+
+/* =========================================================
+   BUILDINGS
+========================================================= */
+
+const buildingColors = [
+    0xaeb3b5,
+    0xc2b9aa,
+    0x8d999f,
+    0xb4a79a,
+    0x999d9d,
+    0xc8c8c2,
+    0x7d898e
+];
+
+
+function createBuilding(
+    x,
+    z,
+    width,
+    depth,
+    height
+){
+
+    const color =
+        buildingColors[
+            Math.floor(
+                Math.random() *
+                buildingColors.length
+            )
+        ];
+
+
+    /*
+        Main SOLID building.
+    */
+
+    const building =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                width,
+                height,
+                depth
+            ),
+            new THREE.MeshStandardMaterial({
+                color: color,
+                roughness: .85
+            })
+        );
+
+
+    building.position.set(
+        x,
+        height / 2,
+        z
+    );
+
+
+    building.castShadow = true;
+
+    building.receiveShadow = true;
+
+    world.add(
+        building
+    );
+
+
+    /*
+        Roof.
+    */
+
+    const roof =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                width + .5,
+                .35,
+                depth + .5
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x555a5d,
+                roughness: .9
+            })
+        );
+
+
+    roof.position.set(
+        x,
+        height + .18,
+        z
+    );
+
+
+    roof.castShadow = true;
+
+    world.add(
+        roof
+    );
+
+
+    /*
+        Windows on front.
+    */
+
+    addWindows(
+        x,
+        z,
+        width,
+        depth,
+        height
+    );
+}
+
+
+/* =========================================================
+   WINDOWS
+========================================================= */
+
+function addWindows(
+    x,
+    z,
+    width,
+    depth,
+    height
+){
+
+    const windowMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0x79aebe,
+            roughness: .25,
+            metalness: .15
+        });
+
+
+    const floors =
+        Math.max(
+            1,
+            Math.floor(
+                height / 4
+            )
+        );
+
+
+    const columns =
+        Math.max(
+            2,
+            Math.floor(
+                width / 3
+            )
+        );
+
+
+    for (
+        let floor = 0;
+        floor < floors;
+        floor++
+    ){
+
+        const y =
+            2 +
+            floor * 4;
+
+
+        for (
+            let col = 0;
+            col < columns;
+            col++
+        ){
+
+            const px =
+                x -
+                width / 2 +
+                1.5 +
+                col *
+                (
+                    (width - 3) /
+                    Math.max(
+                        columns - 1,
+                        1
+                    )
+                );
+
+
+            /*
+                Front windows.
+            */
+
+            const front =
+                new THREE.Mesh(
+                    new THREE.BoxGeometry(
+                        1,
+                        1.35,
+                        .06
+                    ),
+                    windowMaterial
+                );
+
+
+            front.position.set(
+                px,
+                y,
+                z -
+                depth / 2 -
+                .035
+            );
+
+
+            world.add(
+                front
+            );
+
+
+            /*
+                Back windows.
+            */
+
+            const back =
+                front.clone();
+
+            back.position.z =
+                z +
+                depth / 2 +
+                .035;
+
+            world.add(
+                back
+            );
+        }
+    }
+}
+
+
+/* =========================================================
+   CITY BUILDINGS
+========================================================= */
+
+
+/*
+    Left side.
+*/
+
+for (
+    let z = -60;
+    z > -3900;
+    z -= 100
+){
+
+    /*
+        Several buildings per block.
+    */
+
+    createBuilding(
+        -30 - Math.random()*20,
+        z - 25,
+        25 + Math.random()*12,
+        35 + Math.random()*15,
+        12 + Math.random()*40
+    );
+
+
+    createBuilding(
+        -65 - Math.random()*25,
+        z + 25,
+        25 + Math.random()*15,
+        30 + Math.random()*20,
+        8 + Math.random()*32
+    );
+}
+
+
+/*
+    Right side.
+*/
+
+for (
+    let z = -60;
+    z > -3900;
+    z -= 100
+){
+
+    createBuilding(
+        30 + Math.random()*20,
+        z - 25,
+        25 + Math.random()*12,
+        35 + Math.random()*15,
+        12 + Math.random()*40
+    );
+
+
+    createBuilding(
+        65 + Math.random()*25,
+        z + 25,
+        25 + Math.random()*15,
+        30 + Math.random()*20,
+        8 + Math.random()*32
+    );
+}
+
+
+/* =========================================================
+   TREES
+========================================================= */
+
+function createTree(
+    x,
+    z
+){
+
+    const trunk =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .25,
+                .35,
+                3,
+                8
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x69432b
+            })
+        );
+
+
+    trunk.position.set(
+        x,
+        1.5,
+        z
+    );
+
+
+    trunk.castShadow = true;
+
+    world.add(
+        trunk
+    );
+
+
+    const crown =
+        new THREE.Mesh(
+            new THREE.SphereGeometry(
+                2.3,
+                10,
+                8
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x2e7534,
+                roughness: 1
+            })
+        );
+
+
+    crown.position.set(
+        x,
+        4.1,
+        z
+    );
+
+
+    crown.castShadow = true;
+
+    world.add(
+        crown
+    );
+}
+
+
+/*
+    Trees along sidewalks.
+*/
+
+for (
+    let z = -30;
+    z > -3900;
+    z -= 32
+){
+
+    createTree(
+        -13.5,
+        z
+    );
+
+    createTree(
+        13.5,
+        z - 14
+    );
+}
+
+
+/* =========================================================
+   STREET LIGHTS
+========================================================= */
+
+function createStreetLight(
+    x,
+    z
+){
+
+    const pole =
+        new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                .08,
+                .1,
+                6,
+                8
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x44484b
+            })
+        );
+
+
+    pole.position.set(
+        x,
+        3,
+        z
+    );
+
+
+    pole.castShadow = true;
+
+    world.add(
+        pole
+    );
+
+
+    const lamp =
+        new THREE.Mesh(
+            new THREE.SphereGeometry(
+                .28,
+                10,
+                8
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0xffffdf,
+                emissive: 0xfff5c0,
+                emissiveIntensity: .7
+            })
+        );
+
+
+    lamp.position.set(
+        x,
+        6.1,
+        z
+    );
+
+
+    world.add(
+        lamp
+    );
+}
+
+
+for (
+    let z = -30;
+    z > -3900;
+    z -= 50
+){
+
+    createStreetLight(
+        -9.5,
+        z
+    );
+
+    createStreetLight(
+        9.5,
+        z - 25
+    );
+}
+
+
+/* =========================================================
+   PLAYER CAR / COCKPIT
+========================================================= */
+
+
+/*
+    Everything below is attached to the camera.
+
+    IMPORTANT:
+
+    It is placed LOW enough that it cannot block
+    the windshield.
+*/
+
+const cockpit =
+    new THREE.Group();
+
+camera.add(
+    cockpit
+);
+
+
+/*
+    Dashboard.
+
+    LOW and BELOW eye level.
+*/
+
+const dashboard =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            6.8,
+            .35,
+            1.1
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x17191b,
+            roughness: .9
+        })
+    );
+
+
+dashboard.position.set(
+    0,
+    -.55,
+    -1.15
+);
+
+
+cockpit.add(
+    dashboard
+);
+
+
+/*
+    Hood.
+
+    LOW enough that it doesn't cover
+    the city.
+*/
+
+const hood =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            5.4,
+            .14,
+            3
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x263038,
+            roughness: .5,
+            metalness: .25
+        })
+    );
+
+
+hood.position.set(
+    0,
+    -.28,
+    -3
+);
+
+
+cockpit.add(
+    hood
+);
+
+
+/*
+    Steering wheel.
+
+    Small and below the windshield.
+*/
+
+const steeringWheel =
+    new THREE.Mesh(
+        new THREE.TorusGeometry(
+            .48,
+            .09,
+            12,
+            24
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x111111,
+            roughness: .8
+        })
+    );
+
+
+steeringWheel.position.set(
+    -.9,
+    -.35,
+    -1.55
+);
+
+
+/*
+    The wheel faces the driver.
+
+    No camera rotation.
+*/
+
+steeringWheel.rotation.x =
+    Math.PI / 2;
+
+
+cockpit.add(
+    steeringWheel
+);
+
+
+/*
+    Wheel center.
+*/
+
+const wheelCenter =
+    new THREE.Mesh(
+        new THREE.CylinderGeometry(
+            .12,
+            .12,
+            .12,
+            12
+        ),
+        new THREE.MeshStandardMaterial({
+            color: 0x333333
+        })
+    );
+
+
+wheelCenter.rotation.z =
+    Math.PI / 2;
+
+
+wheelCenter.position.set(
+    -.9,
+    -.35,
+    -1.55
+);
+
+
+cockpit.add(
+    wheelCenter
+);
+
+
+/*
+    Windshield frame.
+
+    ONLY thin edges.
+    No giant rectangle.
+*/
+
+const pillarMaterial =
+    new THREE.MeshStandardMaterial({
+        color: 0x17191b,
+        roughness: .8
+    });
+
+
+const leftPillar =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            .16,
+            2.5,
+            .18
+        ),
+        pillarMaterial
+    );
+
+
+leftPillar.position.set(
+    -2.9,
+    .65,
+    -1.2
+);
+
+
+leftPillar.rotation.z =
+    -.12;
+
+
+cockpit.add(
+    leftPillar
+);
+
+
+const rightPillar =
+    leftPillar.clone();
+
+
+rightPillar.position.x =
+    2.9;
+
+
+rightPillar.rotation.z =
+    .12;
+
+
+cockpit.add(
+    rightPillar
+);
+
+
+/*
+    Bottom windshield edge.
+
+    Thin strip, NOT a wall.
+*/
+
+const windshieldBottom =
+    new THREE.Mesh(
+        new THREE.BoxGeometry(
+            5.8,
+            .12,
+            .15
+        ),
+        pillarMaterial
+    );
+
+
+windshieldBottom.position.set(
+    0,
+    -.02,
+    -1.35
+);
+
+
+cockpit.add(
+    windshieldBottom
+);
+
+
+/* =========================================================
+   TRAFFIC CARS
+========================================================= */
+
+const traffic = [];
+
+
+function makeTrafficCar(){
+
+    const car =
+        new THREE.Group();
+
+
+    const colors = [
+        0xc62828,
+        0x1565c0,
+        0xf2b632,
+        0xe7e7e7,
+        0x424242,
+        0x2e7d32,
+        0x7b1fa2
+    ];
+
+
+    const color =
+        colors[
+            Math.floor(
+                Math.random() *
+                colors.length
+            )
+        ];
+
+
+    /*
+        Body
+    */
+
+    const body =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                2.2,
+                .65,
+                4.3
+            ),
+            new THREE.MeshStandardMaterial({
+                color,
+                roughness: .65
+            })
+        );
+
+
+    body.position.y =
+        .6;
+
+
+    body.castShadow = true;
+
+
+    car.add(
+        body
+    );
+
+
+    /*
+        Cabin
+    */
+
+    const cabin =
+        new THREE.Mesh(
+            new THREE.BoxGeometry(
+                1.65,
+                .65,
+                1.9
+            ),
+            new THREE.MeshStandardMaterial({
+                color: 0x27343a,
+                roughness: .3
+            })
+        );
+
+
+    cabin.position.y =
+        1.15;
+
+
+    cabin.position.z =
+        -.15;
+
+
+    cabin.castShadow = true;
+
+
+    car.add(
+        cabin
+    );
+
+
+    /*
+        Wheels
+    */
+
+    const wheelMaterial =
+        new THREE.MeshStandardMaterial({
+            color: 0x101010
+        });
+
+
+    const wheelGeometry =
+        new THREE.BoxGeometry(
+            .35,
+            .55,
+            .75
+        );
+
+
+    const wheelPositions = [
+        [-1.13,.38,-1.35],
+        [1.13,.38,-1.35],
+        [-1.13,.38,1.35],
+        [1.13,.38,1.35]
+    ];
+
+
+    for (
+        const p of wheelPositions
+    ){
+
+        const w =
+            new THREE.Mesh(
+                wheelGeometry,
+                wheelMaterial
+            );
+
+        w.position.set(
+            p[0],
+            p[1],
+            p[2]
+        );
+
+        car.add(w);
+    }
+
+
+    /*
+        Headlights
+    */
+
+    const lightMaterial =
+        new THREE.MeshBasicMaterial({
+            color: 0xffffdd
+        });
+
+
+    const lightGeometry =
+        new THREE.BoxGeometry(
+            .35,
+            .15,
+            .06
+        );
+
+
+    const l1 =
+        new THREE.Mesh(
+            lightGeometry,
+            lightMaterial
+        );
+
+
+    l1.position.set(
+        -.65,
+        .75,
+        -2.17
+    );
+
+
+    car.add(l1);
+
+
+    const l2 =
+        l1.clone();
+
+
+    l2.position.x =
+        .65;
+
+
+    car.add(l2);
+
+
+    return car;
+}
+
+
+/*
+    Spawn traffic.
+*/
+
+for (
+    let i = 0;
+    i < 32;
+    i++
+){
+
+    const trafficCar =
+        makeTrafficCar();
+
+
+    /*
+        Four lanes.
+    */
+
+    const lanes = [
+        -6.5,
+        -2.5,
+        2.5,
+        6.5
+    ];
+
+
+    trafficCar.position.set(
+        lanes[
+            Math.floor(
+                Math.random() *
+                lanes.length
+            )
+        ],
+        0,
+        -80 -
+        Math.random()*1500
+    );
+
+
+    trafficCar.userData.speed =
+        60 +
+        Math.random()*80;
+
+
+    traffic.push(
+        trafficCar
+    );
+
+
+    scene.add(
+        trafficCar
+    );
+}
+
+
+/* =========================================================
+   GAME STATE
+========================================================= */
+
+const player = {
+
+    /*
+        World position.
+
+        The player is actually moved through
+        the city, not just shown a fake animation.
+    */
+
+    x: 0,
+
+    z: 0,
+
+    speed: 0,
+
+    normalMax: 165,
+
+    nitroMax: 345,
+
+    nitro: 100
+};
+
+
+let running =
+    false;
+
+let paused =
+    false;
+
+let lastTime =
+    performance.now();
+
+
+/* =========================================================
+   INPUT
+========================================================= */
+
+const keys = {};
+
+
+window.addEventListener(
+    "keydown",
+    event => {
+
+        keys[
+            event.key.toLowerCase()
+        ] = true;
+
+
+        if (
+            event.code === "Space"
+        ){
+
+            keys.space = true;
+
+            event.preventDefault();
+        }
+
+
+        if (
+            event.key === "Escape"
+        ){
+
+            paused =
+                !paused;
+
+
+            document
+                .getElementById(
+                    "pause"
+                )
+                .style.display =
+                    paused
+                    ? "flex"
+                    : "none";
+        }
+    }
+);
+
+
+window.addEventListener(
+    "keyup",
+    event => {
+
+        keys[
+            event.key.toLowerCase()
+        ] = false;
+
+
+        if (
+            event.code === "Space"
+        ){
+
+            keys.space = false;
+        }
+    }
+);
+
+
+/* =========================================================
+   COLLISION
+========================================================= */
+
+let hitCooldown = 0;
+
+
+function checkCollision(){
+
+    if (
+        hitCooldown > 0
+    ){
+        return;
+    }
+
+
+    for (
+        const other of traffic
+    ){
+
+        const dx =
+            Math.abs(
+                other.position.x -
+                player.x
+            );
+
+
+        const dz =
+            Math.abs(
+                other.position.z -
+                player.z
+            );
+
+
+        if (
+            dx < 2.2 &&
+            dz < 4.2
+        ){
+
+            /*
+                NO CRASH SCREEN.
+
+                Just slow down.
+            */
+
+            player.speed *= .3;
+
+
+            /*
+                Small push.
+            */
+
+            other.position.z -=
+                10;
+
+
+            hitCooldown =
+                .35;
+
+
+            const flash =
+                document.getElementById(
+                    "hitFlash"
+                );
+
+
+            flash.style.opacity =
+                ".65";
+
+
+            setTimeout(
+                () => {
+                    flash.style.opacity =
+                        "0";
+                },
+                100
+            );
+
+
+            break;
+        }
+    }
+}
+
+
+/* =========================================================
+   TRAFFIC RECYCLING
+========================================================= */
+
+function recycleTraffic(){
+
+    for (
+        const other of traffic
+    ){
+
+        /*
+            If a traffic car gets
+            far behind us, move it
+            way ahead.
+        */
+
+        if (
+            other.position.z >
+            player.z + 80
+        ){
+
+            const lanes = [
+                -6.5,
+                -2.5,
+                2.5,
+                6.5
+            ];
+
+
+            other.position.x =
+                lanes[
+                    Math.floor(
+                        Math.random() *
+                        lanes.length
+                    )
+                ];
+
+
+            other.position.z =
+                player.z -
+                900 -
+                Math.random()*1000;
+
+
+            other.userData.speed =
+                60 +
+                Math.random()*90;
+        }
+    }
+}
+
+
+/* =========================================================
+   UPDATE
+========================================================= */
+
+function update(
+    delta
+){
+
+    if (
+        !running ||
+        paused
+    ){
+        return;
+    }
+
+
+    if (
+        hitCooldown > 0
+    ){
+
+        hitCooldown -=
+            delta;
+    }
+
+
+    /* -----------------------------------------------------
+       ACCELERATION
+    ----------------------------------------------------- */
+
+    const accelerating =
+        keys.w ||
+        keys.arrowup;
+
+
+    const braking =
+        keys.s ||
+        keys.arrowdown;
+
+
+    if (
+        accelerating
+    ){
+
+        player.speed +=
+            95 *
+            delta;
+
+    } else {
+
+        player.speed -=
+            28 *
+            delta;
+    }
+
+
+    if (
+        braking
+    ){
+
+        player.speed -=
+            170 *
+            delta;
+    }
+
+
+    player.speed =
+        THREE.MathUtils.clamp(
+            player.speed,
+            0,
+            player.normalMax
+        );
+
+
+    /* -----------------------------------------------------
+       NITRO
+    ----------------------------------------------------- */
+
+    const boosting =
+        keys.space &&
+        player.nitro > 0 &&
+        player.speed > 30;
+
+
+    if (
+        boosting
+    ){
+
+        /*
+            Nitro drains.
+        */
+
+        player.nitro -=
+            30 *
+            delta;
+
+
+        /*
+            HUGE acceleration.
+
+            This can push the car beyond 300.
+        */
+
+        player.speed +=
+            420 *
+            delta;
+
+
+        player.speed =
+            THREE.MathUtils.clamp(
+                player.speed,
+                0,
+                player.nitroMax
+            );
+
+
+        document
+            .getElementById(
+                "boostText"
+            )
+            .style.opacity =
+                "1";
+
+    } else {
+
+        /*
+            Nitro recharge.
+        */
+
+        player.nitro +=
+            6 *
+            delta;
+
+
+        document
+            .getElementById(
+                "boostText"
+            )
+            .style.opacity =
+                "0";
+    }
+
+
+    player.nitro =
+        THREE.MathUtils.clamp(
+            player.nitro,
+            0,
+            100
+        );
+
+
+    /* -----------------------------------------------------
+       STEERING
+    ----------------------------------------------------- */
+
+    let steer =
+        0;
+
+
+    if (
+        keys.a ||
+        keys.arrowleft
+    ){
+
+        steer =
+            -1;
+    }
+
+
+    if (
+        keys.d ||
+        keys.arrowright
+    ){
+
+        steer =
+            1;
+    }
+
+
+    /*
+        Steering gets stronger with speed.
+    */
+
+    const steeringPower =
+        7 +
+        player.speed *
+        .025;
+
+
+    player.x +=
+        steer *
+        steeringPower *
+        delta;
+
+
+    /*
+        Road boundaries.
+
+        IMPORTANT:
+        We only move X.
+
+        We NEVER rotate the camera.
+    */
+
+    player.x =
+        THREE.MathUtils.clamp(
+            player.x,
+            -7.3,
+            7.3
+        );
+
+
+    /* -----------------------------------------------------
+       FORWARD MOVEMENT
+    ----------------------------------------------------- */
+
+    /*
+        THIS is the actual forward movement.
+
+        Negative Z = forward.
+
+        At 300+ km/h this moves extremely quickly.
+    */
+
+    player.z -=
+        player.speed *
+        delta *
+        .38;
+
+
+    /* -----------------------------------------------------
+       TRAFFIC
+    ----------------------------------------------------- */
+
+    for (
+        const other of traffic
+    ){
+
+        /*
+            Traffic moves according
+            to its own speed relative
+            to the player.
+        */
+
+        const relative =
+            (
+                player.speed -
+                other.userData.speed
+            ) *
+            delta *
+            .38;
+
+
+        other.position.z +=
+            relative;
+    }
+
+
+    recycleTraffic();
+
+    checkCollision();
+
+
+    /* -----------------------------------------------------
+       CAMERA POSITION
+    ----------------------------------------------------- */
+
+    /*
+        Camera follows the player's
+        actual world position.
+
+        NO ROLL.
+        NO SIDEWAYS TILT.
+    */
+
+    camera.position.x =
+        player.x;
+
+
+    camera.position.y =
+        1.55;
+
+
+    camera.position.z =
+        player.z;
+
+
+    camera.rotation.x =
+        0;
+
+
+    camera.rotation.y =
+        0;
+
+
+    camera.rotation.z =
+        0;
+
+
+    /*
+        Very tiny vibration at 300+.
+
+        This is positional only,
+        NOT rotation.
+    */
+
+    if (
+        player.speed > 270
+    ){
+
+        const shake =
+            (
+                player.speed -
+                270
+            ) / 75;
+
+
+        camera.position.y =
+            1.55 +
+            Math.sin(
+                performance.now() * .05
+            ) *
+            .012 *
+            shake;
+    }
+
+
+    /* -----------------------------------------------------
+       STEERING WHEEL
+
+       Wheel rotates, camera DOES NOT.
+    ----------------------------------------------------- */
+
+    steeringWheel.rotation.y =
+        THREE.MathUtils.lerp(
+            steeringWheel.rotation.y,
+            -steer * .45,
+            .15
+        );
+
+
+    /* -----------------------------------------------------
+       HUD
+    ----------------------------------------------------- */
+
+    document
+        .getElementById(
+            "speed"
+        )
+        .textContent =
+            Math.floor(
+                player.speed
+            );
+
+
+    document
+        .getElementById(
+            "nitroBar"
+        )
+        .style.width =
+            player.nitro +
+            "%";
+}
+
+
+/* =========================================================
+   START
+========================================================= */
+
+document
+    .getElementById(
+        "startButton"
+    )
+    .addEventListener(
+        "click",
+        () => {
+
+            running =
+                true;
+
+
+            document
+                .getElementById(
+                    "startScreen"
+                )
+                .style.display =
+                    "none";
+        }
+    );
+
+
+/* =========================================================
+   RESIZE
+========================================================= */
+
+window.addEventListener(
+    "resize",
+    () => {
+
+        camera.aspect =
+            window.innerWidth /
+            window.innerHeight;
+
+
+        camera.updateProjectionMatrix();
+
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+    }
+);
+
+
+/* =========================================================
+   MAIN LOOP
+========================================================= */
+
+function animate(
+    now
+){
+
+    requestAnimationFrame(
+        animate
+    );
+
+
+    const delta =
+        Math.min(
+            (now - lastTime) / 1000,
+            .05
+        );
+
+
+    lastTime =
+        now;
+
+
+    update(
+        delta
+    );
+
+
+    renderer.render(
+        scene,
+        camera
+    );
+}
+
+
+animate(
+    performance.now()
+);
+
+</script>
+
+</body>
+</html>

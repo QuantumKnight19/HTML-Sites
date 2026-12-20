@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Nebula Runner — 3D Space Sim</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #000; font-family: 'Segoe UI', monospace; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; top: 20px; left: 20px; color: #0ff;
+    text-shadow: 0 0 10px #0ff; pointer-events: none; z-index: 10;
+    font-size: 14px; letter-spacing: 1px;
+  }
+  #hud .big { font-size: 28px; font-weight: bold; }
+  #boost-bar {
+    width: 180px; height: 8px; border: 1px solid #0ff;
+    margin-top: 6px; background: rgba(0,255,255,0.1);
+  }
+  #boost-fill { height: 100%; width: 100%; background: #0ff; transition: width 0.1s; }
+  #msg {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; color: #fff; z-index: 20; background: rgba(0,0,10,0.7);
+    text-align: center; cursor: pointer;
+  }
+  #msg h1 { font-size: 42px; color: #0ff; text-shadow: 0 0 30px #0ff; margin-bottom: 10px; }
+  #msg p { color: #8ff; opacity: 0.8; }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; width: 20px; height: 20px;
+    transform: translate(-50%, -50%); pointer-events: none; z-index: 10;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(0,255,255,0.7);
+  }
+  #crosshair::before { left: 9px; top: 0; width: 2px; height: 20px; }
+  #crosshair::after { top: 9px; left: 0; width: 20px; height: 2px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div>SPEED</div>
+  <div class="big"><span id="speed">0</span> m/s</div>
+  <div style="margin-top:8px">BOOST</div>
+  <div id="boost-bar"><div id="boost-fill"></div></div>
+  <div style="margin-top:8px">STATION DISTANCE: <span id="dist">?</span> km</div>
+  <div>SCORE: <span id="score">0</span></div>
+</div>
+<div id="crosshair"></div>
+<div id="msg">
+  <h1>NEBULA RUNNER</h1>
+  <p>Click to start · WASD to fly · Mouse to steer · Space = boost<br>
+  Dodge asteroids, grab green orbs, reach the station!</p>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- Setup ----------
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0a2e, 0.0012);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 3000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+// ---------- Starfield ----------
+function makeStars(count, size, spread) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) pos[i] = (Math.random() - 0.5) * spread;
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size, sizeAttenuation: true }));
+}
+scene.add(makeStars(3000, 1.5, 3000));
+scene.add(makeStars(800, 3, 3000));
+
+// Nebula-ish glow spheres
+for (let i = 0; i < 12; i++) {
+  const c = [0x8a2be2, 0xff1493, 0x00ced1][i % 3];
+  const neb = new THREE.Mesh(
+    new THREE.SphereGeometry(80 + Math.random()*120, 16, 16),
+    new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.05 })
+  );
+  neb.position.set((Math.random()-0.5)*1500, (Math.random()-0.5)*600, (Math.random()-0.5)*1500);
+  scene.add(neb);
+}
+
+// ---------- Lights ----------
+scene.add(new THREE.AmbientLight(0x404060, 2));
+const sun = new THREE.DirectionalLight(0xffeedd, 2);
+sun.position.set(100, 200, 100);
+scene.add(sun);
+
+// ---------- Asteroids ----------
+const asteroids = [];
+const astGeo = new THREE.IcosahedronGeometry(1, 1);
+// roughen the geometry a bit
+const p = astGeo.attributes.position;
+for (let i = 0; i < p.count; i++) {
+  p.setXYZ(i, p.getX(i)*(0.8+Math.random()*0.4), p.getY(i)*(0.8+Math.random()*0.4), p.getZ(i)*(0.8+Math.random()*0.4));
+}
+astGeo.computeVertexNormals();
+const astMat = new THREE.MeshStandardMaterial({ color: 0x887766, roughness: 0.9, flatShading: true });
+for (let i = 0; i < 120; i++) {
+  const a = new THREE.Mesh(astGeo, astMat);
+  a.position.set((Math.random()-0.5)*1200, (Math.random()-0.5)*400, (Math.random()-0.5)*1200);
+  const s = 3 + Math.random()*12;
+  a.scale.setScalar(s);
+  a.userData.spin = new THREE.Vector3(Math.random(), Math.random(), Math.random()).multiplyScalar(0.01);
+  a.userData.radius = s;
+  scene.add(a);
+  asteroids.push(a);
+}
+
+// ---------- Collectible orbs ----------
+const orbs = [];
+const orbGeo = new THREE.SphereGeometry(2, 16, 16);
+for (let i = 0; i < 30; i++) {
+  const o = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: 0x00ff88 }));
+  o.position.set((Math.random()-0.5)*1000, (Math.random()-0.5)*300, (Math.random()-0.5)*1000);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.25 }));
+  o.add(halo);
+  scene.add(o);
+  orbs.push(o);
+}
+
+// ---------- Space station ----------
+const station = new THREE.Group();
+const ring = new THREE.Mesh(
+  new THREE.TorusGeometry(30, 4, 12, 40),
+  new THREE.MeshStandardMaterial({ color: 0xaaaacc, metalness: 0.8, roughness: 0.3 })
+);
+station.add(ring);
+const core = new THREE.Mesh(
+  new THREE.CylinderGeometry(6, 6, 40, 16),
+  new THREE.MeshStandardMaterial({ color: 0xccccee, metalness: 0.8, roughness: 0.3 })
+);
+core.rotation.x = Math.PI/2;
+station.add(core);
+const beacon = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0x00ffff }));
+beacon.position.z = 25;
+station.add(beacon);
+station.position.set(0, 0, -700);
+scene.add(station);
+
+// ---------- Player ship state ----------
+const ship = {
+  vel: new THREE.Vector3(),
+  yaw: 0, pitch: 0,
+  boost: 100,
+  score: 0
+};
+camera.position.set(0, 0, 0);
+
+// ---------- Input ----------
+const keys = {};
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup', e => keys[e.code] = false);
+
+const msg = document.getElementById('msg');
+let playing = false;
+msg.addEventListener('click', () => {
+  document.body.requestPointerLock();
+});
+document.addEventListener('pointerlockchange', () => {
+  playing = document.pointerLockElement !== null;
+  msg.style.display = playing ? 'none' : 'flex';
+});
+addEventListener('mousemove', e => {
+  if (!playing) return;
+  ship.yaw   -= e.movementX * 0.002;
+  ship.pitch -= e.movementY * 0.002;
+  ship.pitch = Math.max(-1.4, Math.min(1.4, ship.pitch));
+});
+
+// ---------- HUD ----------
+const speedEl = document.getElementById('speed');
+const distEl  = document.getElementById('dist');
+const scoreEl = document.getElementById('score');
+const boostEl = document.getElementById('boost-fill');
+
+// ---------- Loop ----------
+const clock = new THREE.Clock();
+const fwd = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // rotate station ring + spin beacon
+  ring.rotation.z += dt * 0.4;
+  beacon.material.color.setHSL((t*0.2)%1, 1, 0.6);
+
+  // spin asteroids
+  for (const a of asteroids) {
+    a.rotation.x += a.userData.spin.x;
+    a.rotation.y += a.userData.spin.y;
+  }
+  // bob orbs
+  for (const o of orbs) o.rotation.y += dt;
+
+  if (playing) {
+    // orientation
+    const euler = new THREE.Euler(ship.pitch, ship.yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+    camera.getWorldDirection(fwd);
+
+    // thrust
+    const boosting = keys['Space'] && ship.boost > 0;
+    const accel = boosting ? 220 : 90;
+    if (boosting) ship.boost = Math.max(0, ship.boost - 40*dt);
+    else ship.boost = Math.min(100, ship.boost + 15*dt);
+
+    if (keys['KeyW']) ship.vel.addScaledVector(fwd, accel*dt);
+    if (keys['KeyS']) ship.vel.addScaledVector(fwd, -accel*dt*0.6);
+
+    // strafe
+    const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+    if (keys['KeyD']) ship.vel.addScaledVector(right, 60*dt);
+    if (keys['KeyA']) ship.vel.addScaledVector(right, -60*dt);
+
+    // drag
+    ship.vel.multiplyScalar(1 - 0.4*dt);
+    const maxSpeed = boosting ? 160 : 80;
+    if (ship.vel.length() > maxSpeed) ship.vel.setLength(maxSpeed);
+
+    camera.position.addScaledVector(ship.vel, dt);
+
+    // collisions with asteroids
+    for (const a of asteroids) {
+      const d = camera.position.distanceTo(a.position);
+      if (d < a.userData.radius + 2) {
+        // bounce off
+        const push = camera.position.clone().sub(a.position).setLength(a.userData.radius + 2.5);
+        camera.position.copy(a.position).add(push);
+        ship.vel.multiplyScalar(-0.3);
+        ship.score = Math.max(0, ship.score - 25);
+      }
+    }
+
+    // collect orbs
+    for (let i = orbs.length - 1; i >= 0; i--) {
+      if (camera.position.distanceTo(orbs[i].position) < 6) {
+        scene.remove(orbs[i]);
+        orbs.splice(i, 1);
+        ship.score += 100;
+      }
+    }
+
+    // reach station?
+    const stDist = camera.position.distanceTo(station.position);
+    if (stDist < 25) {
+      ship.score += 1000;
+      station.position.set((Math.random()-0.5)*1400, (Math.random()-0.5)*400, camera.position.z - 900 - Math.random()*400);
+    }
+
+    // HUD
+    speedEl.textContent = Math.round(ship.vel.length());
+    distEl.textContent = (stDist/10).toFixed(1);
+    scoreEl.textContent = ship.score;
+    boostEl.style.width = ship.boost + '%';
+    boostEl.style.background = ship.boost > 30 ? '#0ff' : '#f44';
+  }
+
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

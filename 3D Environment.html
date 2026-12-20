@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Environment</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #87ceeb; /* Sky blue background */
+        }
+        canvas {
+            display: block;
+        }
+        #instructions {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: white;
+            border-radius: 15px;
+            font-size: 16px;
+            text-align: center;
+            pointer-events: none; /* Allows mouse events to pass through */
+            line-height: 1.5;
+        }
+        .crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.7);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="instructions">
+        <b>Controls:</b><br>
+        <b>W, A, S, D:</b> Move | <b>Space:</b> Jump | <b>Mouse:</b> Look Around
+    </div>
+    <div class="crosshair"></div>
+    <canvas id="c"></canvas>
+
+    <!-- Import Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Import GLTF Loader for 3D models -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <!-- Import Simplex Noise for terrain generation -->
+    <script src="https://cdn.jsdelivr.net/npm/simplex-noise@2.4.0/simplex-noise.min.js"></script>
+
+    <script>
+        // === BASIC SETUP ===
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Sky blue
+        scene.fog = new THREE.Fog(0x87CEEB, 0, 150);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true });
+
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // === PLAYER CONTROLS & PHYSICS ===
+        const player = {
+            height: 1.8,
+            speed: 0.1,
+            turnSpeed: 0.05,
+            jumpHeight: 1.5, // Increased for a more powerful jump
+            velocity: new THREE.Vector3(),
+            onGround: false
+        };
+        camera.position.y = player.height;
+
+        const controls = {
+            moveForward: false,
+            moveBackward: false,
+            moveLeft: false,
+            moveRight: false,
+            jump: false
+        };
+
+        let euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        let prevTime = performance.now();
+
+        // Lock pointer for mouse look
+        document.body.addEventListener('click', () => {
+            document.body.requestPointerLock();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+             if (document.pointerLockElement === document.body) {
+                console.log('Pointer Locked');
+            } else {
+                console.log('Pointer Unlocked');
+            }
+        });
+
+        document.addEventListener('mousemove', (event) => {
+            if (document.pointerLockElement === document.body) {
+                euler.setFromQuaternion(camera.quaternion);
+                euler.y -= event.movementX * 0.002;
+                euler.x -= event.movementY * 0.002;
+                euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x));
+                camera.quaternion.setFromEuler(euler);
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            switch (event.code) {
+                case 'KeyW': controls.moveForward = true; break;
+                case 'KeyA': controls.moveLeft = true; break;
+                case 'KeyS': controls.moveBackward = true; break;
+                case 'KeyD': controls.moveRight = true; break;
+                case 'Space': if (player.onGround) controls.jump = true; break;
+            }
+        });
+
+        document.addEventListener('keyup', (event) => {
+            switch (event.code) {
+                case 'KeyW': controls.moveForward = false; break;
+                case 'KeyA': controls.moveLeft = false; break;
+                case 'KeyS': controls.moveBackward = false; break;
+                case 'KeyD': controls.moveRight = false; break;
+            }
+        });
+
+
+        // === LIGHTING ===
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(20, 50, 20);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.mapSize.width = 2048;
+        directionalLight.shadow.mapSize.height = 2048;
+        directionalLight.shadow.camera.left = -50;
+        directionalLight.shadow.camera.right = 50;
+        directionalLight.shadow.camera.top = 50;
+        directionalLight.shadow.camera.bottom = -50;
+        scene.add(directionalLight);
+
+
+        // === WORLD ELEMENTS ===
+        const simplex = new SimplexNoise();
+        const worldObjects = [];
+
+        // Ground -> Terrain
+        const groundGeometry = new THREE.PlaneGeometry(200, 200, 100, 100); // More segments for detail
+        const groundMaterial = new THREE.MeshStandardMaterial({ color: 0x4CAF50, side: THREE.DoubleSide }); // Lush green
+        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        
+        // Displace vertices to create terrain
+        const vertices = ground.geometry.attributes.position;
+        for (let i = 0; i < vertices.count; i++) {
+            const vertex = new THREE.Vector3().fromBufferAttribute(vertices, i);
+            const noise = simplex.noise2D(vertex.x / 50, vertex.y / 50); // Control scale of hills
+            vertices.setZ(i, noise * 15); // Control height of hills
+        }
+        ground.geometry.computeVertexNormals(); // Recalculate normals for correct lighting
+        scene.add(ground);
+        worldObjects.push(ground); // Add to objects for collision detection
+
+        // Water
+        const waterGeometry = new THREE.PlaneGeometry(300, 300);
+        const waterMaterial = new THREE.MeshStandardMaterial({
+            color: 0x2196F3,
+            transparent: true,
+            opacity: 0.7,
+            roughness: 0.1,
+            metalness: 0.5
+        });
+        const water = new THREE.Mesh(waterGeometry, waterMaterial);
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = -2; // Sit below the lowest parts of the terrain
+        scene.add(water);
+
+
+        // Helper function to get height at a position
+        const raycaster = new THREE.Raycaster();
+        function getHeight(x, z) {
+            raycaster.set(new THREE.Vector3(x, 50, z), new THREE.Vector3(0, -1, 0));
+            const intersects = raycaster.intersectObject(ground);
+            if (intersects.length > 0) {
+                return intersects[0].point.y;
+            }
+            return 0; // Default height if no intersection
+        }
+
+        // Add some colorful shapes
+        const boxGeometry = new THREE.BoxGeometry(2, 2, 2);
+        const sphereGeometry = new THREE.SphereGeometry(1.5, 32, 32);
+        const coneGeometry = new THREE.ConeGeometry(1.5, 3, 32);
+
+        const colors = [0xFFC107, 0x2196F3, 0xF44336, 0xE91E63, 0x9C27B0];
+
+        for (let i = 0; i < 100; i++) { // Increased count from 50 to 100
+            const material = new THREE.MeshStandardMaterial({
+                color: colors[Math.floor(Math.random() * colors.length)],
+                roughness: 0.7,
+                metalness: 0.1
+            });
+
+            let mesh;
+            const rand = Math.random();
+            if (rand < 0.33) {
+                mesh = new THREE.Mesh(boxGeometry, material);
+                mesh.position.y = 1;
+            } else if (rand < 0.66) {
+                mesh = new THREE.Mesh(sphereGeometry, material);
+                mesh.position.y = 1.5;
+            } else {
+                mesh = new THREE.Mesh(coneGeometry, material);
+                mesh.position.y = 1.5;
+            }
+
+            mesh.position.x = (Math.random() - 0.5) * 150;
+            mesh.position.z = (Math.random() - 0.5) * 150;
+            mesh.position.y += getHeight(mesh.position.x, mesh.position.z); // Place on terrain
+
+            mesh.rotation.y = Math.random() * Math.PI * 2;
+            
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+            worldObjects.push(mesh);
+        }
+        
+        // Simple "trees"
+        for (let i = 0; i < 40; i++) { // Increased count from 20 to 40
+            const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x8D6E63 });
+            const leavesMaterial = new THREE.MeshStandardMaterial({ color: 0x8BC34A });
+
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 4, 8), trunkMaterial);
+            const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(2), leavesMaterial);
+
+            trunk.castShadow = true;
+            leaves.castShadow = true;
+            trunk.receiveShadow = true;
+            
+            const tree = new THREE.Group();
+            tree.add(trunk);
+            tree.add(leaves);
+            leaves.position.y = 3;
+            
+            tree.position.x = (Math.random() - 0.5) * 150;
+            tree.position.z = (Math.random() - 0.5) * 150;
+            tree.position.y = 2 + getHeight(tree.position.x, tree.position.z); // Place on terrain
+            scene.add(tree);
+        }
+
+        // Add moving/bouncing objects
+        const movingObjects = [];
+        for (let i = 0; i < 30; i++) {
+            const movingMaterial = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                emissive: colors[Math.floor(Math.random() * colors.length)],
+                emissiveIntensity: 0.7
+            });
+            const movingSphere = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 24), movingMaterial);
+
+            movingSphere.position.x = (Math.random() - 0.5) * 150;
+            movingSphere.position.z = (Math.random() - 0.5) * 150;
+            movingSphere.position.y = 5 + Math.random() * 5;
+            movingSphere.position.y += getHeight(movingSphere.position.x, movingSphere.position.z); // Place on terrain
+
+
+            movingSphere.castShadow = true;
+            
+            // Store animation properties
+            movingSphere.userData = {
+                baseY: movingSphere.position.y,
+                speed: Math.random() * 0.5 + 0.5,
+                offset: Math.random() * Math.PI * 2
+            };
+
+            scene.add(movingSphere);
+            movingObjects.push(movingSphere);
+        }
+
+        // === ANIMATED ANIMALS ===
+        const loader = new THREE.GLTFLoader();
+        const animals = [];
+        const birds = [];
+
+        // Deer Model by Quaternius [CC0] via Poly Pizza
+        loader.load('https://poly.pizza/m/Agj3-fhUpWe/model.gltf', (gltf) => {
+            const deerModel = gltf.scene;
+            deerModel.scale.set(0.015, 0.015, 0.015); // Scale down the model
+            
+            for (let i = 0; i < 15; i++) {
+                const deer = deerModel.clone();
+                
+                deer.traverse(node => {
+                    if (node.isMesh) {
+                        node.castShadow = true;
+                    }
+                });
+
+                deer.position.x = (Math.random() - 0.5) * 150;
+                deer.position.z = (Math.random() - 0.5) * 150;
+                deer.position.y = getHeight(deer.position.x, deer.position.z);
+                
+                // Animation data
+                deer.userData = {
+                    target: new THREE.Vector3((Math.random() - 0.5) * 150, 0, (Math.random() - 0.5) * 150),
+                    speed: 0.5 + Math.random() * 0.5
+                };
+                deer.userData.target.y = getHeight(deer.userData.target.x, deer.userData.target.z);
+
+                scene.add(deer);
+                animals.push(deer);
+            }
+        });
+
+        // Bird Model (Toucan) by Poly by Google [CC-BY] via Poly Pizza
+        loader.load('https://poly.pizza/m/bs1FXP1p6M/model.gltf', (gltf) => {
+            const birdModel = gltf.scene;
+            birdModel.scale.set(0.01, 0.01, 0.01);
+
+            for (let i = 0; i < 20; i++) {
+                const bird = birdModel.clone();
+                
+                bird.traverse(node => {
+                    if (node.isMesh) node.castShadow = true;
+                });
+                
+                // Animation data
+                bird.userData = {
+                    center: new THREE.Vector3((Math.random() - 0.5) * 100, 20 + Math.random() * 15, (Math.random() - 0.5) * 100),
+                    radius: 10 + Math.random() * 10,
+                    speed: 0.3 + Math.random() * 0.4,
+                    offset: Math.random() * Math.PI * 2
+                };
+
+                scene.add(bird);
+                birds.push(bird);
+            }
+        });
+
+
+        // Handle window resizing
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // === ANIMATION LOOP ===
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
+
+            // Update player velocity from controls
+            const moveSpeed = player.speed * 150 * delta; // Frame-rate independent speed
+            if (controls.moveForward) {
+                camera.translateZ(-moveSpeed);
+            }
+            if (controls.moveBackward) {
+                camera.translateZ(moveSpeed);
+            }
+            if (controls.moveLeft) {
+                camera.translateX(-moveSpeed);
+            }
+            if (controls.moveRight) {
+                camera.translateX(moveSpeed);
+            }
+
+            // Animate moving objects
+            movingObjects.forEach(obj => {
+                const { baseY, speed, offset } = obj.userData;
+                obj.position.y = baseY + Math.sin(time * 0.001 * speed + offset) * 3 + getHeight(obj.position.x, obj.position.z);
+            });
+            
+            // Animate animals
+            animals.forEach(deer => {
+                if (deer.position.distanceTo(deer.userData.target) < 1) {
+                    // New target
+                    deer.userData.target.set((Math.random() - 0.5) * 150, 0, (Math.random() - 0.5) * 150);
+                    deer.userData.target.y = getHeight(deer.userData.target.x, deer.userData.target.z);
+                }
+                const direction = deer.userData.target.clone().sub(deer.position).normalize();
+                deer.position.add(direction.multiplyScalar(deer.userData.speed * delta));
+                deer.position.y = getHeight(deer.position.x, deer.position.z);
+                deer.lookAt(deer.userData.target);
+            });
+            
+            // Animate birds
+            birds.forEach(bird => {
+                const { center, radius, speed, offset } = bird.userData;
+                const angle = time * 0.001 * speed + offset;
+                bird.position.x = center.x + Math.cos(angle) * radius;
+                bird.position.z = center.z + Math.sin(angle) * radius;
+                bird.position.y = center.y + Math.sin(angle * 2) * 2; // Gentle up/down motion
+                bird.rotation.y = -angle + Math.PI / 2;
+            });
+
+
+            // Physics
+            const gravity = 9.8 * 0.5; // Increased gravity significantly for a faster fall
+            // Apply gravity
+            player.velocity.y -= gravity * delta;
+
+            // Jumping
+            if (controls.jump) {
+                player.velocity.y = Math.sqrt(2 * player.jumpHeight * gravity);
+                controls.jump = false;
+            }
+
+            camera.position.y += player.velocity.y * delta;
+
+            // Ground check with raycaster for terrain
+            const groundHeight = getHeight(camera.position.x, camera.position.z);
+            const playerFeet = camera.position.y - player.height;
+
+            if (playerFeet < groundHeight) {
+                camera.position.y = groundHeight + player.height;
+                player.velocity.y = 0;
+                player.onGround = true;
+            } else {
+                player.onGround = false;
+            }
+            
+            // Boundary checks to prevent falling off the world
+            camera.position.x = Math.max(-98, Math.min(98, camera.position.x));
+            camera.position.z = Math.max(-98, Math.min(98, camera.position.z));
+
+            prevTime = time;
+            renderer.render(scene, camera);
+        }
+
+        // Start the animation
+        animate();
+    </script>
+</body>
+</html>

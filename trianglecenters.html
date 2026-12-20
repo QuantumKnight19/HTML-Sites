@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Triangle Centers</title>
+  <style>
+    :root {
+      --accent: #ea580c;
+      --accent-soft: #fff7ed;
+      --blue: #4f46e5;
+      --green: #059669;
+      --purple: #7c3aed;
+      --ink: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --bg: #ffffff;
+      --panel: #f9fafb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--ink);
+      background: #f3f4f6;
+    }
+
+    .app {
+      max-width: 900px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(17, 24, 39, 0.06);
+    }
+
+    header.site-header {
+      padding: 16px 20px;
+      background: linear-gradient(135deg, #fff7ed 0%, #ffffff 65%);
+      border-bottom: 1px solid var(--line);
+    }
+
+    header.site-header h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.01em;
+    }
+
+    header.site-header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .widget {
+      padding: 16px 20px 20px;
+    }
+
+    details.how-to {
+      background: var(--accent-soft);
+      border: 1px solid #fed7aa;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+
+    details.how-to summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13.5px;
+      color: #9a3412;
+      list-style: none;
+    }
+
+    details.how-to ol {
+      margin: 8px 0 2px 18px;
+      padding: 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #374151;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch input {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .zoom-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .zoom-bar button {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 7px;
+    }
+
+    .zoom-bar button:hover:not(:disabled) {
+      background: var(--panel);
+      color: var(--ink);
+    }
+
+    .zoom-bar button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      touch-action: none;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: 450px;
+      user-select: none;
+      cursor: grab;
+    }
+
+    svg.panning { cursor: grabbing; }
+
+    .vertex-halo { fill: rgba(17, 24, 39, 0.12); cursor: grab; }
+    .vertex-dot  { fill: #111827; cursor: grab; }
+    .vertex-halo:active, .vertex-dot:active { cursor: grabbing; }
+
+    .edge-label {
+      font-weight: 700;
+      fill: #1f2937;
+      paint-order: stroke;
+      stroke: #ffffff;
+      stroke-linejoin: round;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      border-bottom: 1px solid var(--line);
+      margin-top: 14px;
+    }
+
+    .tabs button {
+      border: none;
+      background: transparent;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+
+    .tabs button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .presets button {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: var(--ink);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .presets button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .legend {
+      display: none;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12.5px;
+      margin-bottom: 10px;
+      color: var(--muted);
+    }
+
+    .legend.show { display: flex; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+
+    .stat-val {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .stat-lbl {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .stat-extra {
+      font-size: 12px;
+      color: #374151;
+      border-top: 1px dashed var(--line);
+      padding-top: 5px;
+    }
+
+    .caption {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      margin-bottom: 12px;
+    }
+
+    .facts-box {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .facts-box h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .facts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .fact-item {
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #374151;
+    }
+
+    .fact-title {
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    @media (max-width: 680px) {
+      .stats, .facts-grid { grid-template-columns: 1fr; }
+      svg { height: 350px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="site-header">
+      <div>
+        <h1>Triangle Centers</h1>
+        <p>Interactive exploration of triangle concurrency points, side lengths, and the Euler line.</p>
+      </div>
+    </header>
+
+    <div class="widget">
+      <details class="how-to" open>
+        <summary>Instructions</summary>
+        <ol>
+          <li>Select a center (<strong>Ct</strong>, <strong>Cc</strong>, <strong>I</strong>, <strong>O</strong>, or <strong>All four</strong>).</li>
+          <li>Drag vertices A, B, or C to modify the triangle without a size constraint. Drag empty canvas space to pan, or select <strong>Fit</strong> to reframe.</li>
+          <li>Toggle <strong>Side lengths</strong> and <strong>Euler line</strong> to inspect metric relationships.</li>
+        </ol>
+      </details>
+
+      <div class="toolbar">
+        <div class="toggles">
+          <label class="switch"><input type="checkbox" id="toggleDist" checked /> Side lengths</label>
+          <label class="switch"><input type="checkbox" id="toggleEuler" checked /> Euler line (Cc–Ct–O)</label>
+        </div>
+        <div class="zoom-bar">
+          <button id="zoomOut" type="button" title="Zoom out">−</button>
+          <button id="zoomIn" type="button" title="Zoom in">+</button>
+          <button id="zoomFit" type="button" title="Fit triangle in view">Fit</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <svg id="scene" viewBox="-320 -240 640 480" aria-label="Interactive triangle centers">
+          <g id="layer-shapes"></g>
+          <g id="layer-lines"></g>
+          <g id="layer-labels"></g>
+          <g id="layer-centers"></g>
+          <g id="layer-vertices"></g>
+        </svg>
+      </div>
+
+      <div class="tabs" id="tabs">
+        <button data-mode="centroid" type="button">Centroid (Ct)</button>
+        <button data-mode="circumcenter" class="active" type="button">Circumcenter (Cc)</button>
+        <button data-mode="incenter" type="button">Incenter (I)</button>
+        <button data-mode="orthocenter" type="button">Orthocenter (O)</button>
+        <button data-mode="all" type="button">All four</button>
+      </div>
+
+      <div class="presets">
+        <button data-preset="acute" type="button">Acute</button>
+        <button data-preset="right" type="button">Right</button>
+        <button data-preset="obtuse" type="button">Obtuse</button>
+        <button data-preset="equilateral" type="button">Equilateral</button>
+      </div>
+
+      <div class="legend" id="legend">
+        <span><strong style="color:#ea580c">●</strong> Circumcenter (Cc)</span>
+        <span><strong style="color:#059669">●</strong> Centroid (Ct)</span>
+        <span><strong style="color:#4f46e5">●</strong> Incenter (I)</span>
+        <span><strong style="color:#7c3aed">●</strong> Orthocenter (O)</span>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-val" id="metricVal">—</div>
+          <div class="stat-lbl" id="metricLbl">—</div>
+          <div class="stat-extra" id="metricExtra">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="posVal">—</div>
+          <div class="stat-lbl">Location relative to triangle</div>
+          <div class="stat-extra" id="posExtra">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="typeVal">—</div>
+          <div class="stat-lbl">Triangle classification</div>
+          <div class="stat-extra" id="typeExtra">—</div>
+        </div>
+      </div>
+
+      <div class="caption" id="caption"></div>
+
+      <section class="facts-box" aria-label="Concurrency point properties">
+        <h2>Key Properties of Triangle Concurrency Points</h2>
+        <div class="facts-grid">
+          <div class="fact-item">
+            <div class="fact-title" style="color:#059669">● Centroid (Ct)</div>
+            Intersection of the three medians. It acts as the triangle's center of gravity and always lies 2/3 of the distance from each vertex to the opposite midpoint, splitting every median in a 2:1 ratio so the vertex segment is twice as long as the midpoint segment.
+          </div>
+          <div class="fact-item">
+            <div class="fact-title" style="color:#ea580c">● Circumcenter (Cc)</div>
+            Intersection of the three perpendicular bisectors. It is equidistant from all three vertices, and it is the center of the unique circumscribed circle passing through A, B, and C.
+          </div>
+          <div class="fact-item">
+            <div class="fact-title" style="color:#4f46e5">● Incenter (I)</div>
+            Intersection of the three angle bisectors. It is equidistant from all three sides (measured perpendicularly), and it is the center of the largest circle inscribed inside the triangle.
+          </div>
+          <div class="fact-item">
+            <div class="fact-title" style="color:#7c3aed">● Orthocenter (O)</div>
+            Intersection of the three altitudes (perpendicular lines from each vertex to the opposite side). In a right triangle, O coincides with the right-angled vertex; in an obtuse triangle, it lies outside; and reflecting O across any side always lands directly on the circumcircle.
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const SCALE = 48;
+    const BASE_W = 640;
+    const BASE_H = 480;
+    const MIN_ZOOM = 0.2;
+    const MAX_ZOOM = 4.0;
+
+    const svg = document.getElementById("scene");
+    const layerShapes = document.getElementById("layer-shapes");
+    const layerLines = document.getElementById("layer-lines");
+    const layerLabels = document.getElementById("layer-labels");
+    const layerCenters = document.getElementById("layer-centers");
+    const layerVertices = document.getElementById("layer-vertices");
+    const zoomInBtn = document.getElementById("zoomIn");
+    const zoomOutBtn = document.getElementById("zoomOut");
+
+    let mode = "circumcenter";
+    let zoom = 1;
+    let view = { cx: 0, cy: 0, w: BASE_W, h: BASE_H };
+    let draggingVertex = null;
+    let panning = null;
+
+    let pts = {
+      A: { x: -115, y: 78 },
+      B: { x: 125, y: 72 },
+      C: { x: -12, y: -118 }
+    };
+
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+    const sub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+    const add = (p, q) => ({ x: p.x + q.x, y: p.y + q.y });
+    const mul = (p, s) => ({ x: p.x * s, y: p.y * s });
+    const dot = (p, q) => p.x * q.x + p.y * q.y;
+    const cross = (p, q) => p.x * q.y - p.y * q.x;
+
+    function el(tag, attrs = {}, parent = null) {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (parent) parent.appendChild(node);
+      return node;
+    }
+
+    function applyZoom(nextZoom, anchorCenter = true) {
+      const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+      zoom = clamped;
+      view.w = BASE_W / zoom;
+      view.h = BASE_H / zoom;
+      if (anchorCenter) {
+        svg.setAttribute("viewBox", `${view.cx - view.w / 2} ${view.cy - view.h / 2} ${view.w} ${view.h}`);
+      }
+      zoomInBtn.disabled = zoom >= MAX_ZOOM - 1e-6;
+      zoomOutBtn.disabled = zoom <= MIN_ZOOM + 1e-6;
+    }
+
+    function getCentroid(A, B, C) {
+      return { x: (A.x + B.x + C.x) / 3, y: (A.y + B.y + C.y) / 3 };
+    }
+
+    function getCircumcenter(A, B, C) {
+      const d = 2 * (A.x * (B.y - C.y) + B.x * (C.y - A.y) + C.x * (A.y - B.y));
+      if (Math.abs(d) < 1e-6) return { x: 0, y: 0, valid: false };
+      const a2 = A.x * A.x + A.y * A.y;
+      const b2 = B.x * B.x + B.y * B.y;
+      const c2 = C.x * C.x + C.y * C.y;
+      return {
+        x: (a2 * (B.y - C.y) + b2 * (C.y - A.y) + c2 * (A.y - B.y)) / d,
+        y: (a2 * (C.x - B.x) + b2 * (A.x - C.x) + c2 * (B.x - A.x)) / d,
+        valid: true
+      };
+    }
+
+    function getIncenter(A, B, C) {
+      const a = dist(B, C), b = dist(C, A), c = dist(A, B);
+      const p = a + b + c || 1;
+      return {
+        x: (a * A.x + b * B.x + c * C.x) / p,
+        y: (a * A.y + b * B.y + c * C.y) / p
+      };
+    }
+
+    function getOrthocenter(A, B, C) {
+      const Cc = getCircumcenter(A, B, C);
+      if (!Cc.valid) return { x: 0, y: 0, valid: false };
+      return {
+        x: A.x + B.x + C.x - 2 * Cc.x,
+        y: A.y + B.y + C.y - 2 * Cc.y,
+        valid: true
+      };
+    }
+
+    function pointInTriangle(P, A, B, C) {
+      if (!P || P.valid === false) return "undefined";
+      const area2 = Math.abs(cross(sub(B, A), sub(C, A))) || 1;
+      const tol = Math.max(40, area2 * 0.008);
+      const c1 = cross(sub(B, A), sub(P, A));
+      const c2 = cross(sub(C, B), sub(P, B));
+      const c3 = cross(sub(A, C), sub(P, C));
+      const hasNeg = (c1 < -tol) || (c2 < -tol) || (c3 < -tol);
+      const hasPos = (c1 > tol) || (c2 > tol) || (c3 > tol);
+      if (hasNeg && hasPos) return "outside";
+      if (Math.abs(c1) < tol || Math.abs(c2) < tol || Math.abs(c3) < tol) return "on boundary";
+      return "inside";
+    }
+
+    function anglesDeg(A, B, C) {
+      const ang = (V, P, Q) => {
+        const u = sub(P, V), v = sub(Q, V);
+        const cos = Math.max(-1, Math.min(1, dot(u, v) / (dist(P, V) * dist(Q, V) || 1)));
+        return Math.round((Math.acos(cos) * 180) / Math.PI);
+      };
+      return [ang(A, B, C), ang(B, A, C), ang(C, A, B)];
+    }
+
+    function fitViewToTriangle(A, B, C, extraPts = []) {
+      const all = [A, B, C, ...extraPts.filter(p => p && p.valid !== false)];
+      const xs = all.map(p => p.x);
+      const ys = all.map(p => p.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanX = Math.max(220, maxX - minX);
+      const spanY = Math.max(180, maxY - minY);
+      const pad = 1.35;
+      const aspect = BASE_W / BASE_H;
+      let w = spanX * pad;
+      let h = spanY * pad;
+      if (w / h < aspect) w = h * aspect;
+      else h = w / aspect;
+      view.cx = (minX + maxX) / 2;
+      view.cy = (minY + maxY) / 2;
+      applyZoom(BASE_W / w, false);
+      view.w = w;
+      view.h = h;
+    }
+
+    function drawInfiniteLine(p, dir, color, width = 1.6, dash = "", span = 12000) {
+      const n = Math.hypot(dir.x, dir.y) || 1;
+      const ux = dir.x / n, uy = dir.y / n;
+      el("line", {
+        x1: p.x - ux * span, y1: p.y - uy * span,
+        x2: p.x + ux * span, y2: p.y + uy * span,
+        stroke: color, "stroke-width": width,
+        "stroke-dasharray": dash, opacity: 0.85
+      }, layerLines);
+    }
+
+    function drawMarker(pt, label, color, scaleFactor) {
+      el("circle", { cx: pt.x, cy: pt.y, r: 6.5 * scaleFactor, fill: color }, layerCenters);
+      el("text", {
+        x: pt.x + 10 * scaleFactor, y: pt.y - 8 * scaleFactor,
+        fill: color, "font-size": 16 * scaleFactor, "font-weight": 700
+      }, layerCenters).textContent = label;
+    }
+
+    function render() {
+      layerShapes.innerHTML = "";
+      layerLines.innerHTML = "";
+      layerLabels.innerHTML = "";
+      layerCenters.innerHTML = "";
+      layerVertices.innerHTML = "";
+
+      const { A, B, C } = pts;
+      const Ct = getCentroid(A, B, C);
+      const Cc = getCircumcenter(A, B, C);
+      const I = getIncenter(A, B, C);
+      const O = getOrthocenter(A, B, C);
+
+      view.w = BASE_W / zoom;
+      view.h = BASE_H / zoom;
+      svg.setAttribute("viewBox", `${view.cx - view.w / 2} ${view.cy - view.h / 2} ${view.w} ${view.h}`);
+
+      const triSpan = Math.max(80, Math.max(dist(A, B), dist(B, C), dist(C, A)));
+      const viewportFactor = view.w / BASE_W;
+      const triFactor = triSpan / 240;
+      const labelScale = Math.max(0.45, Math.min(4.5, viewportFactor * 0.65 + triFactor * 0.35));
+
+      const edges = [[A, B, "AB"], [B, C, "BC"], [C, A, "CA"]];
+      const [aDeg, bDeg, cDeg] = anglesDeg(A, B, C);
+      const maxDeg = Math.max(aDeg, bDeg, cDeg);
+      const kind = maxDeg > 92 ? "obtuse" : (maxDeg >= 88 ? "right" : "acute");
+
+      const lenAB = dist(A, B) / SCALE;
+      const lenBC = dist(B, C) / SCALE;
+      const lenCA = dist(C, A) / SCALE;
+      const perimeter = lenAB + lenBC + lenCA;
+      const area = Math.abs(cross(sub(B, A), sub(C, A))) / (2 * SCALE * SCALE);
+
+      const sideKind =
+        (Math.abs(lenAB - lenBC) < 0.15 && Math.abs(lenBC - lenCA) < 0.15) ? "equilateral" :
+        (Math.abs(lenAB - lenBC) < 0.15 || Math.abs(lenBC - lenCA) < 0.15 || Math.abs(lenCA - lenAB) < 0.15) ? "isosceles" :
+        "scalene";
+
+      const showDist = document.getElementById("toggleDist").checked;
+      const showEuler = document.getElementById("toggleEuler").checked;
+
+      let activePt = Cc;
+      let activeColor = "#ea580c";
+      let metricText = "", metricLabel = "", metricExtra = "";
+      let posExtra = `Area: ${area.toFixed(1)} u² · Perimeter: ${perimeter.toFixed(1)} u`;
+      let captionText = "";
+
+      if (showEuler && Cc.valid && O.valid && dist(Cc, O) > 1) {
+        drawInfiniteLine(Cc, sub(O, Cc), "#64748b", 1.8 * labelScale, "9 7", Math.max(12000, view.w * 10));
+      }
+
+      if (mode === "circumcenter" || mode === "all") {
+        if (Cc.valid) {
+          const R = dist(Cc, A);
+          el("circle", {
+            cx: Cc.x, cy: Cc.y, r: R,
+            fill: "none", stroke: "#4f46e5", "stroke-width": 2.2 * labelScale
+          }, layerShapes);
+          if (mode === "circumcenter") {
+            [A, B, C].forEach(V => {
+              el("line", {
+                x1: Cc.x, y1: Cc.y, x2: V.x, y2: V.y,
+                stroke: "#4f46e5", "stroke-width": 1.6 * labelScale, "stroke-dasharray": "6 5"
+              }, layerLines);
+            });
+            edges.forEach(([P, Q]) => {
+              const mid = mul(add(P, Q), 0.5);
+              const d = sub(Q, P);
+              drawInfiniteLine(mid, { x: -d.y, y: d.x }, "#ea580c", 2 * labelScale, "", Math.max(8000, view.w * 8));
+            });
+          }
+          metricText = `R = ${(R / SCALE).toFixed(2)}`;
+          metricLabel = "CcA = CcB = CcC = R";
+          metricExtra = `Diameter: ${(2 * R / SCALE).toFixed(2)} u`;
+          captionText = `The perpendicular bisectors of the sides are concurrent at Cc (circumcenter). For an ${kind} triangle, Cc lies ${pointInTriangle(Cc, A, B, C)}.`;
+        }
+      }
+
+      if (mode === "centroid") {
+        activePt = Ct;
+        activeColor = "#059669";
+        edges.forEach(([P, Q]) => {
+          const mid = mul(add(P, Q), 0.5);
+          const opp = [A, B, C].find(V => V !== P && V !== Q);
+          el("line", {
+            x1: opp.x, y1: opp.y, x2: mid.x, y2: mid.y,
+            stroke: "#059669", "stroke-width": 2.2 * labelScale, "stroke-dasharray": "6 4"
+          }, layerLines);
+        });
+        metricText = "2 : 1";
+        metricLabel = "Vertex-to-midpoint ratio";
+        metricExtra = `Ct = (${(Ct.x / SCALE).toFixed(1)}, ${(-Ct.y / SCALE).toFixed(1)})`;
+        captionText = "The medians are concurrent at Ct (centroid). It always lies strictly inside the triangle and partitions each median in a 2:1 ratio from vertex to midpoint.";
+      }
+
+      if (mode === "incenter") {
+        activePt = I;
+        activeColor = "#4f46e5";
+        const s = perimeter / 2;
+        const r = area / (s || 1);
+        el("circle", {
+          cx: I.x, cy: I.y, r: r * SCALE,
+          fill: "rgba(79,70,229,0.06)", stroke: "#4f46e5", "stroke-width": 2 * labelScale
+        }, layerShapes);
+        [A, B, C].forEach(V => {
+          el("line", {
+            x1: I.x, y1: I.y, x2: V.x, y2: V.y,
+            stroke: "#4f46e5", "stroke-width": 1.6 * labelScale, "stroke-dasharray": "5 5"
+          }, layerLines);
+        });
+        metricText = `r = ${r.toFixed(2)}`;
+        metricLabel = "Inradius (tangent to all three sides)";
+        metricExtra = `Semiperimeter s = ${s.toFixed(2)} u`;
+        captionText = "The internal angle bisectors are concurrent at I (incenter). Because it is the center of the inscribed circle, I always lies inside the triangle.";
+      }
+
+      if (mode === "orthocenter") {
+        activePt = O;
+        activeColor = "#7c3aed";
+        const pairs = [[A, B, C], [B, C, A], [C, A, B]];
+        pairs.forEach(([P, Q, V]) => {
+          const d = sub(Q, P);
+          drawInfiniteLine(V, { x: -d.y, y: d.x }, "#7c3aed", 2 * labelScale, "5 4", Math.max(8000, view.w * 8));
+        });
+        metricText = O.valid ? `CtO = ${(dist(Ct, O) / SCALE).toFixed(2)}` : "—";
+        metricLabel = "Altitude intersection O";
+        metricExtra = Cc.valid && O.valid ? "CcCt : CtO = 1 : 2" : "Degenerate triangle";
+        captionText = `The altitudes are concurrent at O (orthocenter). For a right triangle, O coincides with the right-angled vertex; for an obtuse triangle, O lies outside.`;
+      }
+
+      el("polygon", {
+        points: `${A.x},${A.y} ${B.x},${B.y} ${C.x},${C.y}`,
+        fill: "rgba(255,255,255,0.01)", stroke: "#374151", "stroke-width": 3.5 * labelScale,
+        "stroke-linejoin": "round"
+      }, layerShapes);
+
+      if (showDist) {
+        edges.forEach(([P, Q, name]) => {
+          const mid = mul(add(P, Q), 0.5);
+          const d = sub(Q, P);
+          const n = Math.hypot(d.x, d.y) || 1;
+          const nx = -d.y / n, ny = d.x / n;
+          const t = el("text", {
+            x: mid.x + nx * 14 * labelScale,
+            y: mid.y + ny * 14 * labelScale,
+            "text-anchor": "middle",
+            class: "edge-label",
+            "font-size": 12.5 * labelScale,
+            "stroke-width": 4 * labelScale
+          }, layerLabels);
+          t.textContent = `${name} = ${(dist(P, Q) / SCALE).toFixed(2)}`;
+        });
+      }
+
+      if (mode === "all") {
+        if (Cc.valid) drawMarker(Cc, "Cc", "#ea580c", labelScale);
+        drawMarker(Ct, "Ct", "#059669", labelScale);
+        drawMarker(I, "I", "#4f46e5", labelScale);
+        if (O.valid) drawMarker(O, "O", "#7c3aed", labelScale);
+        metricText = "Euler line";
+        metricLabel = "Cc, Ct, and O are collinear";
+        metricExtra = Cc.valid && O.valid ? `CcO = ${(dist(Cc, O) / SCALE).toFixed(2)} u` : "—";
+        captionText = "All four centers displayed simultaneously. Cc, Ct, and O lie along the Euler line, whereas I generally does not.";
+      } else if (activePt && activePt.valid !== false) {
+        const label = mode === "circumcenter" ? "Cc" : mode === "centroid" ? "Ct" : mode === "incenter" ? "I" : "O";
+        drawMarker(activePt, label, activeColor, labelScale);
+      }
+
+      [["A", A], ["B", B], ["C", C]].forEach(([name, p]) => {
+        const g = el("g", {}, layerVertices);
+        const halo = el("circle", { cx: p.x, cy: p.y, r: 16 * labelScale, class: "vertex-halo" }, g);
+        const dotEl = el("circle", { cx: p.x, cy: p.y, r: 8.5 * labelScale, class: "vertex-dot" }, g);
+        const txt = el("text", {
+          x: p.x - 22 * labelScale, y: p.y + 20 * labelScale,
+          fill: "#111827", "font-size": 16 * labelScale, "font-weight": 700
+        }, g);
+        txt.textContent = name;
+
+        const startDrag = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          draggingVertex = name;
+        };
+        halo.addEventListener("pointerdown", startDrag);
+        dotEl.addEventListener("pointerdown", startDrag);
+      });
+
+      document.getElementById("metricVal").textContent = metricText;
+      document.getElementById("metricLbl").textContent = metricLabel;
+      document.getElementById("metricExtra").textContent = metricExtra;
+
+      const pos = (mode === "centroid" || mode === "incenter" || mode === "all")
+        ? "inside"
+        : pointInTriangle(activePt, A, B, C);
+      document.getElementById("posVal").textContent = pos;
+      document.getElementById("posExtra").textContent = posExtra;
+
+      document.getElementById("typeVal").textContent = `${kind} (${aDeg}°, ${bDeg}°, ${cDeg}°)`;
+      document.getElementById("typeExtra").textContent = `Sides: ${sideKind}`;
+      document.getElementById("caption").textContent = captionText;
+      document.getElementById("legend").classList.toggle("show", mode === "all");
+
+      zoomInBtn.disabled = zoom >= MAX_ZOOM - 1e-6;
+      zoomOutBtn.disabled = zoom <= MIN_ZOOM + 1e-6;
+    }
+
+    function clientToSvg(e) {
+      const rect = svg.getBoundingClientRect();
+      const x0 = view.cx - view.w / 2;
+      const y0 = view.cy - view.h / 2;
+      return {
+        x: x0 + ((e.clientX - rect.left) / rect.width) * view.w,
+        y: y0 + ((e.clientY - rect.top) / rect.height) * view.h
+      };
+    }
+
+    svg.addEventListener("pointerdown", (e) => {
+      if (draggingVertex) return;
+      panning = { startX: e.clientX, startY: e.clientY, origCx: view.cx, origCy: view.cy };
+      svg.classList.add("panning");
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (draggingVertex) {
+        pts[draggingVertex] = clientToSvg(e);
+        render();
+      } else if (panning) {
+        const rect = svg.getBoundingClientRect();
+        const dx = ((e.clientX - panning.startX) / rect.width) * view.w;
+        const dy = ((e.clientY - panning.startY) / rect.height) * view.h;
+        view.cx = panning.origCx - dx;
+        view.cy = panning.origCy - dy;
+        render();
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      draggingVertex = null;
+      panning = null;
+      svg.classList.remove("panning");
+    });
+
+    document.getElementById("tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-mode]");
+      if (!btn) return;
+      mode = btn.dataset.mode;
+      document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b === btn));
+      render();
+    });
+
+    document.querySelector(".presets").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-preset]");
+      if (!btn) return;
+      const preset = btn.dataset.preset;
+      if (preset === "acute") {
+        pts = { A: { x: -115, y: 78 }, B: { x: 125, y: 72 }, C: { x: -12, y: -118 } };
+      } else if (preset === "right") {
+        pts = { A: { x: -110, y: 80 }, B: { x: 120, y: 80 }, C: { x: -110, y: -90 } };
+      } else if (preset === "obtuse") {
+        pts = { A: { x: -135, y: 75 }, B: { x: 45, y: 75 }, C: { x: 135, y: -45 } };
+      } else if (preset === "equilateral") {
+        const r = 130;
+        pts = {
+          A: { x: r * Math.cos(Math.PI * 5 / 6), y: r * Math.sin(Math.PI * 5 / 6) },
+          B: { x: r * Math.cos(Math.PI / 6), y: r * Math.sin(Math.PI / 6) },
+          C: { x: 0, y: -r }
+        };
+      }
+      fitViewToTriangle(pts.A, pts.B, pts.C);
+      render();
+    });
+
+    ["toggleDist", "toggleEuler"].forEach(id => {
+      document.getElementById(id).addEventListener("change", render);
+    });
+
+    zoomInBtn.onclick = () => { applyZoom(zoom * 1.18); render(); };
+    zoomOutBtn.onclick = () => { applyZoom(zoom / 1.18); render(); };
+    document.getElementById("zoomFit").onclick = () => { fitViewToTriangle(pts.A, pts.B, pts.C); render(); };
+
+    render();
+  </script>
+</body>
+</html>
